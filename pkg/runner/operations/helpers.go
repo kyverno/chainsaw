@@ -15,6 +15,16 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
+func loadFromFileRef(ref string, basePath string, manifest bool) ([]unstructured.Unstructured, error) {
+	if filepath.IsAbs(ref) {
+		return resource.Load(ref, manifest)
+	}
+	if u, err := url.ParseRequestURI(ref); err == nil && u.Scheme != "" {
+		return resource.LoadFromURI(u, manifest)
+	}
+	return resource.Load(filepath.Join(basePath, ref), manifest)
+}
+
 func fileRefOrResource(ctx context.Context, ref v1alpha1.ActionResourceRef, basePath string, compilers compilers.Compilers, bindings apis.Bindings) ([]unstructured.Unstructured, error) {
 	if ref.Resource != nil {
 		return []unstructured.Unstructured{*ref.Resource}, nil
@@ -24,12 +34,7 @@ func fileRefOrResource(ctx context.Context, ref v1alpha1.ActionResourceRef, base
 		if err != nil {
 			return nil, err
 		}
-		url, err := url.ParseRequestURI(ref)
-		if err != nil {
-			return resource.Load(filepath.Join(basePath, ref), true)
-		} else {
-			return resource.LoadFromURI(url, true)
-		}
+		return loadFromFileRef(ref, basePath, true)
 	}
 	return nil, errors.New("file or resource must be set")
 }
@@ -47,12 +52,7 @@ func fileRefOrCheck(ctx context.Context, ref v1alpha1.ActionCheckRef, basePath s
 		if err != nil {
 			return nil, err
 		}
-		url, err := url.ParseRequestURI(ref)
-		if err != nil {
-			return resource.Load(filepath.Join(basePath, ref), false)
-		} else {
-			return resource.LoadFromURI(url, false)
-		}
+		return loadFromFileRef(ref, basePath, false)
 	}
 	return nil, errors.New("file or resource must be set")
 }
