@@ -860,5 +860,8 @@ func TestRunner_CatchIsLocalToStep(t *testing.T) {
 	r.runStep(ctx, cleanup, fail, tc, successfulStep, &model.TestReport{})
 
 	assert.True(t, failed)
-	assert.Equal(t, 1, strings.Count(strings.Join(logger.Logs, "\n"), "CATCH: BEGIN"))
+	logs := strings.Join(logger.Logs, "\n")
+	assert.Equal(t, 1, strings.Count(logs, "CATCH: BEGIN"))
+	assert.Contains(t, logs, "failed-step-catch")
+	assert.NotContains(t, logs, "successful-step-catch")
 }
