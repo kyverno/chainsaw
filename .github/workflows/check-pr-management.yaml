@@ -1,0 +1,28 @@
+name: Check PR management configuration
+
+on:
+  pull_request:
+    paths:
+      - ".github/labels.yml"
+      - ".github/pr-management.json"
+      - ".github/pr-readiness-checks.yml"
+      - ".github/workflows/pr-labelling.yaml"
+      - ".github/workflows/pr-management.yaml"
+      - ".github/workflows/check-pr-management.yaml"
+  push:
+    branches: [main]
+    paths:
+      - ".github/labels.yml"
+      - ".github/pr-management.json"
+      - ".github/pr-readiness-checks.yml"
+      - ".github/workflows/pr-labelling.yaml"
+      - ".github/workflows/pr-management.yaml"
+      - ".github/workflows/check-pr-management.yaml"
+
+permissions: {}
+
+jobs:
+  validate:
+    permissions:
+      contents: read
+    uses: kyverno/assistant/.github/workflows/pr-management-validate.yml@f40da915614a1f6258d172c6a7633aa253a194ab
