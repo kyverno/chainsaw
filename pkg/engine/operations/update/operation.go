@@ -125,7 +125,7 @@ func (o *operation) tryUpdateResource(ctx context.Context, bindings apis.Binding
 		}
 		return nil, err
 	}
-	operations.ResetWarnings(ctx)
+	ctx = operations.ResetWarnings(ctx)
 	obj.SetResourceVersion(actual.GetResourceVersion())
 	return o.updateResource(ctx, bindings, obj)
 }

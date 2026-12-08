@@ -1,6 +1,7 @@
 package clusters
 
 import (
+	"context"
 	"sync"
 
 	"github.com/kyverno/chainsaw/pkg/model"
@@ -11,42 +12,55 @@ import (
 
 type Cluster interface {
 	Config() (*rest.Config, error)
-	model.WarningsHolder
+	HandleWarningHeader(code int, agent string, text string)
+	HandleWarningHeaderWithContext(ctx context.Context, code int, agent string, text string)
 }
 
 type fromConfig struct {
 	config *rest.Config
-	*model.WithWarnings
 }
 
 func NewClusterFromConfig(config *rest.Config) Cluster {
-	return &fromConfig{
-		config:       config,
-		WithWarnings: model.NewWithWarnings(),
-	}
+	return &fromConfig{config: config}
 }
 
 func (c *fromConfig) Config() (*rest.Config, error) {
 	return c.config, nil
 }
 
-type fromKubeconfig struct {
-	resolver func() (*rest.Config, error)
-	*model.WithWarnings
+func (c *fromConfig) HandleWarningHeader(code int, agent string, text string) {
+	c.HandleWarningHeaderWithContext(context.Background(), code, agent, text)
 }
 
-func NewClusterFromKubeconfig(kubeconfig string, context string) Cluster {
+func (c *fromConfig) HandleWarningHeaderWithContext(ctx context.Context, code int, agent string, text string) {
+	if collector := model.WarningCollectorFromContext(ctx); collector != nil {
+		collector.Add(code, agent, text)
+	}
+}
+
+type fromKubeconfig struct {
+	resolver func() (*rest.Config, error)
+}
+
+func NewClusterFromKubeconfig(kubeconfig string, contextName string) Cluster {
 	resolver := sync.OnceValues(func() (*rest.Config, error) {
 		return restutils.Config(kubeconfig, clientcmd.ConfigOverrides{
-			CurrentContext: context,
+			CurrentContext: contextName,
 		})
 	})
-	return &fromKubeconfig{
-		resolver:     resolver,
-		WithWarnings: model.NewWithWarnings(),
-	}
+	return &fromKubeconfig{resolver: resolver}
 }
 
 func (c *fromKubeconfig) Config() (*rest.Config, error) {
 	return c.resolver()
+}
+
+func (c *fromKubeconfig) HandleWarningHeader(code int, agent string, text string) {
+	c.HandleWarningHeaderWithContext(context.Background(), code, agent, text)
+}
+
+func (c *fromKubeconfig) HandleWarningHeaderWithContext(ctx context.Context, code int, agent string, text string) {
+	if collector := model.WarningCollectorFromContext(ctx); collector != nil {
+		collector.Add(code, agent, text)
+	}
 }

@@ -1,6 +1,7 @@
 package clusters
 
 import (
+	"context"
 	"testing"
 
 	"github.com/kyverno/chainsaw/pkg/model"
@@ -15,17 +16,11 @@ func TestNewClusterFromConfig(t *testing.T) {
 		want   Cluster
 	}{{
 		name: "nil",
-		want: &fromConfig{
-			config:       nil,
-			WithWarnings: model.NewWithWarnings(),
-		},
+		want: &fromConfig{config: nil},
 	}, {
-		name:   "nil",
+		name:   "not nil",
 		config: &rest.Config{},
-		want: &fromConfig{
-			config:       &rest.Config{},
-			WithWarnings: model.NewWithWarnings(),
-		},
+		want:   &fromConfig{config: &rest.Config{}},
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -59,4 +54,13 @@ func TestNewClusterFromKubeconfig(t *testing.T) {
 			assert.Nil(t, config)
 		})
 	}
+}
+
+func TestClusterWarningHandler(t *testing.T) {
+	cluster := NewClusterFromConfig(&rest.Config{}).(*fromConfig)
+	cluster.HandleWarningHeaderWithContext(context.Background(), 299, "agent", "text")
+	collector := model.NewWarningCollector()
+	ctx := model.ContextWithWarningCollector(context.Background(), collector)
+	cluster.HandleWarningHeaderWithContext(ctx, 299, "agent", "text")
+	assert.Equal(t, []map[string]any{{"code": 299, "agent": "agent", "text": "text"}}, collector.Warnings())
 }

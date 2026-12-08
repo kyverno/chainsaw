@@ -1,27 +1,46 @@
 package model
 
-type WithWarnings struct {
+import (
+	"context"
+	"sync"
+)
+
+type WarningCollector struct {
+	mu       sync.Mutex
 	warnings []map[string]any
 }
 
-func NewWithWarnings() *WithWarnings {
-	return &WithWarnings{warnings: make([]map[string]any, 0)}
+func NewWarningCollector() *WarningCollector {
+	return &WarningCollector{warnings: make([]map[string]any, 0)}
 }
 
-type WarningsHolder interface {
-	GetWarnings() []map[string]any
-	ResetWarnings()
-	HandleWarningHeader(code int, agent string, text string)
+func (w *WarningCollector) Add(code int, agent string, text string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.warnings = append(w.warnings, map[string]any{"code": code, "agent": agent, "text": text})
 }
 
-func (w *WithWarnings) GetWarnings() []map[string]any {
-	return w.warnings
+func (w *WarningCollector) Warnings() []map[string]any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := make([]map[string]any, len(w.warnings))
+	copy(out, w.warnings)
+	return out
 }
 
-func (w *WithWarnings) ResetWarnings() {
+func (w *WarningCollector) Reset() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	w.warnings = make([]map[string]any, 0)
 }
 
-func (w *WithWarnings) HandleWarningHeader(code int, agent string, text string) {
-	w.warnings = append(w.warnings, map[string]any{"code": code, "agent": agent, "text": text})
+type warningCollectorKey struct{}
+
+func ContextWithWarningCollector(ctx context.Context, collector *WarningCollector) context.Context {
+	return context.WithValue(ctx, warningCollectorKey{}, collector)
+}
+
+func WarningCollectorFromContext(ctx context.Context) *WarningCollector {
+	collector, _ := ctx.Value(warningCollectorKey{}).(*WarningCollector)
+	return collector
 }
