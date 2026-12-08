@@ -47,11 +47,36 @@ type warningHandler struct {
 	fallback rest.WarningHandlerWithContext
 }
 
-func NewWarningHandler(fallback rest.WarningHandlerWithContext) rest.WarningHandlerWithContext {
+type warningHandlerAdapter struct {
+	fallback rest.WarningHandler
+}
+
+func (w warningHandlerAdapter) HandleWarningHeader(code int, agent string, text string) {
+	w.fallback.HandleWarningHeader(code, agent, text)
+}
+
+func (w warningHandlerAdapter) HandleWarningHeaderWithContext(_ context.Context, code int, agent string, text string) {
+	w.fallback.HandleWarningHeader(code, agent, text)
+}
+
+func newWarningHandler(fallback rest.WarningHandlerWithContext) warningHandler {
 	if fallback == nil {
 		fallback = rest.WarningLogger{}
 	}
 	return warningHandler{fallback: fallback}
+}
+
+func warningHandlerForConfig(config *rest.Config) warningHandler {
+	if config.WarningHandlerWithContext != nil {
+		return newWarningHandler(config.WarningHandlerWithContext)
+	}
+	if config.WarningHandler != nil {
+		if withContext, ok := config.WarningHandler.(rest.WarningHandlerWithContext); ok {
+			return newWarningHandler(withContext)
+		}
+		return newWarningHandler(warningHandlerAdapter{fallback: config.WarningHandler})
+	}
+	return newWarningHandler(rest.WarningLogger{})
 }
 
 func (w warningHandler) HandleWarningHeader(code int, agent string, text string) {

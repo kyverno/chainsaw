@@ -70,7 +70,7 @@ func (t *testWarningLogger) HandleWarningHeaderWithContext(_ context.Context, co
 
 func TestWarningHandlerWithCollector(t *testing.T) {
 	fallback := &testWarningLogger{}
-	handler := NewWarningHandler(fallback)
+	handler := newWarningHandler(fallback)
 	collector := model.NewWarningCollector()
 	ctx := model.ContextWithWarningCollector(context.Background(), collector)
 	handler.HandleWarningHeaderWithContext(ctx, 299, "agent", "text")
@@ -80,7 +80,7 @@ func TestWarningHandlerWithCollector(t *testing.T) {
 
 func TestWarningHandlerWithoutCollectorFallsBack(t *testing.T) {
 	fallback := &testWarningLogger{}
-	handler := NewWarningHandler(fallback)
+	handler := newWarningHandler(fallback)
 	handler.HandleWarningHeaderWithContext(context.Background(), 299, "agent", "text")
 	assert.Equal(t, []map[string]any{{"code": 299, "agent": "agent", "text": "text"}}, fallback.calls)
 }
