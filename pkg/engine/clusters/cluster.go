@@ -12,8 +12,6 @@ import (
 
 type Cluster interface {
 	Config() (*rest.Config, error)
-	HandleWarningHeader(code int, agent string, text string)
-	HandleWarningHeaderWithContext(ctx context.Context, code int, agent string, text string)
 }
 
 type fromConfig struct {
@@ -26,16 +24,6 @@ func NewClusterFromConfig(config *rest.Config) Cluster {
 
 func (c *fromConfig) Config() (*rest.Config, error) {
 	return c.config, nil
-}
-
-func (c *fromConfig) HandleWarningHeader(code int, agent string, text string) {
-	c.HandleWarningHeaderWithContext(context.Background(), code, agent, text)
-}
-
-func (c *fromConfig) HandleWarningHeaderWithContext(ctx context.Context, code int, agent string, text string) {
-	if collector := model.WarningCollectorFromContext(ctx); collector != nil {
-		collector.Add(code, agent, text)
-	}
 }
 
 type fromKubeconfig struct {
@@ -55,12 +43,29 @@ func (c *fromKubeconfig) Config() (*rest.Config, error) {
 	return c.resolver()
 }
 
-func (c *fromKubeconfig) HandleWarningHeader(code int, agent string, text string) {
-	c.HandleWarningHeaderWithContext(context.Background(), code, agent, text)
+type warningHandler struct {
+	fallback rest.WarningHandlerWithContext
 }
 
-func (c *fromKubeconfig) HandleWarningHeaderWithContext(ctx context.Context, code int, agent string, text string) {
+func NewWarningHandler(fallback rest.WarningHandlerWithContext) rest.WarningHandlerWithContext {
+	if fallback == nil {
+		fallback = rest.WarningLogger{}
+	}
+	return warningHandler{fallback: fallback}
+}
+
+func (w warningHandler) HandleWarningHeader(code int, agent string, text string) {
+	w.HandleWarningHeaderWithContext(context.Background(), code, agent, text)
+}
+
+func (w warningHandler) HandleWarningHeaderWithContext(ctx context.Context, code int, agent string, text string) {
 	if collector := model.WarningCollectorFromContext(ctx); collector != nil {
 		collector.Add(code, agent, text)
+		return
 	}
+	fallback := w.fallback
+	if fallback == nil {
+		fallback = rest.WarningLogger{}
+	}
+	fallback.HandleWarningHeaderWithContext(ctx, code, agent, text)
 }
