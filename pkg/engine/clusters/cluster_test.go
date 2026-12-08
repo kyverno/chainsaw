@@ -56,11 +56,31 @@ func TestNewClusterFromKubeconfig(t *testing.T) {
 	}
 }
 
-func TestClusterWarningHandler(t *testing.T) {
-	cluster := NewClusterFromConfig(&rest.Config{}).(*fromConfig)
-	cluster.HandleWarningHeaderWithContext(context.Background(), 299, "agent", "text")
+type testWarningLogger struct {
+	calls []map[string]any
+}
+
+func (t *testWarningLogger) HandleWarningHeader(code int, agent string, text string) {
+	t.HandleWarningHeaderWithContext(context.Background(), code, agent, text)
+}
+
+func (t *testWarningLogger) HandleWarningHeaderWithContext(_ context.Context, code int, agent string, text string) {
+	t.calls = append(t.calls, map[string]any{"code": code, "agent": agent, "text": text})
+}
+
+func TestWarningHandlerWithCollector(t *testing.T) {
+	fallback := &testWarningLogger{}
+	handler := NewWarningHandler(fallback)
 	collector := model.NewWarningCollector()
 	ctx := model.ContextWithWarningCollector(context.Background(), collector)
-	cluster.HandleWarningHeaderWithContext(ctx, 299, "agent", "text")
+	handler.HandleWarningHeaderWithContext(ctx, 299, "agent", "text")
 	assert.Equal(t, []map[string]any{{"code": 299, "agent": "agent", "text": "text"}}, collector.Warnings())
+	assert.Empty(t, fallback.calls)
+}
+
+func TestWarningHandlerWithoutCollectorFallsBack(t *testing.T) {
+	fallback := &testWarningLogger{}
+	handler := NewWarningHandler(fallback)
+	handler.HandleWarningHeaderWithContext(context.Background(), 299, "agent", "text")
+	assert.Equal(t, []map[string]any{{"code": 299, "agent": "agent", "text": "text"}}, fallback.calls)
 }

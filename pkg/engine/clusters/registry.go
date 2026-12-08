@@ -28,8 +28,9 @@ func defaultClientFactory(cluster Cluster) (*rest.Config, client.Client, error) 
 		return nil, nil, err
 	}
 	config = rest.CopyConfig(config)
-	config.WarningHandler = cluster
-	config.WarningHandlerWithContext = cluster
+	handler := warningHandler{fallback: rest.WarningLogger{}}
+	config.WarningHandler = handler
+	config.WarningHandlerWithContext = handler
 	client, err := simple.New(config)
 	if err != nil {
 		return nil, nil, err
