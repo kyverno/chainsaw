@@ -101,6 +101,7 @@ func (o *operation) getResourcesToDelete(ctx context.Context, obj unstructured.U
 func (o *operation) deleteResources(ctx context.Context, bindings apis.Bindings, resources ...unstructured.Unstructured) error {
 	var errs []error
 	var deleted []unstructured.Unstructured
+	ctx = operations.ResetWarnings(ctx)
 	for _, resource := range resources {
 		err := o.deleteResource(ctx, resource)
 		// if the resource was successfully deleted, record it to track actual deletion
@@ -112,8 +113,9 @@ func (o *operation) deleteResources(ctx context.Context, bindings apis.Bindings,
 			errs = append(errs, err)
 		}
 	}
+	waitCtx := operations.ClearWarnings(ctx)
 	for _, resource := range deleted {
-		if err := o.waitForDeletion(ctx, resource); err != nil {
+		if err := o.waitForDeletion(waitCtx, resource); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -152,6 +154,7 @@ func (o *operation) handleCheck(ctx context.Context, bindings apis.Bindings, res
 	} else {
 		bindings = apibindings.RegisterBinding(bindings, "error", err.Error())
 	}
+	bindings = operations.RegisterWarningsInBindings(ctx, bindings)
 	if matched, err := checks.Expect(ctx, o.compilers, resource, bindings, o.expect...); matched {
 		return err
 	}
