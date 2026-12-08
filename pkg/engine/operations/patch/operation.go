@@ -130,7 +130,7 @@ func (o *operation) tryPatchResource(ctx context.Context, bindings apis.Bindings
 	if err != nil {
 		return nil, err
 	}
-	operations.ResetWarnings(ctx)
+	ctx = operations.ResetWarnings(ctx)
 	return o.updateResource(ctx, bindings, &actual, obj)
 }
 

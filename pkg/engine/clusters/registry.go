@@ -27,7 +27,9 @@ func defaultClientFactory(cluster Cluster) (*rest.Config, client.Client, error) 
 	if err != nil {
 		return nil, nil, err
 	}
+	config = rest.CopyConfig(config)
 	config.WarningHandler = cluster
+	config.WarningHandlerWithContext = cluster
 	client, err := simple.New(config)
 	if err != nil {
 		return nil, nil, err

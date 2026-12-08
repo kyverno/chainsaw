@@ -136,7 +136,7 @@ func (o *operation) tryCreateResource(ctx context.Context, bindings apis.Binding
 		}
 
 		// Resource doesn't exist, try to create it
-		operations.ResetWarnings(ctx)
+		ctx = operations.ResetWarnings(ctx)
 		createErr := o.client.Create(ctx, &obj)
 		if createErr == nil {
 			// Resource created successfully

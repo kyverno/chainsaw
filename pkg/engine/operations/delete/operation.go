@@ -101,7 +101,7 @@ func (o *operation) getResourcesToDelete(ctx context.Context, obj unstructured.U
 func (o *operation) deleteResources(ctx context.Context, bindings apis.Bindings, resources ...unstructured.Unstructured) error {
 	var errs []error
 	var deleted []unstructured.Unstructured
-	operations.ResetWarnings(ctx)
+	ctx = operations.ResetWarnings(ctx)
 	for _, resource := range resources {
 		err := o.deleteResource(ctx, resource)
 		// if the resource was successfully deleted, record it to track actual deletion

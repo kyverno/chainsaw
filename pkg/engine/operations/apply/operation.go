@@ -104,7 +104,7 @@ func (o *operation) tryApplyResource(ctx context.Context, tc apis.Bindings, obj 
 	var actual unstructured.Unstructured
 	actual.SetGroupVersionKind(obj.GetObjectKind().GroupVersionKind())
 	err := o.client.Get(ctx, client.Key(&obj), &actual)
-	operations.ResetWarnings(ctx)
+	ctx = operations.ResetWarnings(ctx)
 	if err == nil {
 		return o.updateResource(ctx, tc, &actual, obj)
 	}
