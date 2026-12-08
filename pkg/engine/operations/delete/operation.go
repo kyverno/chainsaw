@@ -113,8 +113,9 @@ func (o *operation) deleteResources(ctx context.Context, bindings apis.Bindings,
 			errs = append(errs, err)
 		}
 	}
+	waitCtx := operations.ClearWarnings(ctx)
 	for _, resource := range deleted {
-		if err := o.waitForDeletion(ctx, resource); err != nil {
+		if err := o.waitForDeletion(waitCtx, resource); err != nil {
 			errs = append(errs, err)
 		}
 	}

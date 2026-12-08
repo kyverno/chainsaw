@@ -13,6 +13,7 @@ import (
 	"github.com/kyverno/chainsaw/pkg/engine/namespacer"
 	"github.com/kyverno/chainsaw/pkg/logging"
 	"github.com/kyverno/chainsaw/pkg/mocks"
+	"github.com/kyverno/chainsaw/pkg/model"
 	"github.com/stretchr/testify/assert"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -183,4 +184,36 @@ func Test_operationDelete(t *testing.T) {
 			assert.Equal(t, tt.expectedLogs, logger.Logs)
 		})
 	}
+}
+
+func Test_deleteDoesNotCollectPostDeleteWarnings(t *testing.T) {
+	pod := unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Pod", "metadata": map[string]any{"name": "test-pod"}}}
+	logger := &mocks.Logger{}
+	ctx := logging.WithLogger(context.TODO(), logger)
+	toCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	getCalls := 0
+	client := &tclient.FakeClient{
+		GetFn: func(ctx context.Context, _ int, key client.ObjectKey, obj client.Object, _ ...client.GetOption) error {
+			getCalls++
+			if getCalls > 1 {
+				// Polling during waitForDeletion should not have an active warning collector.
+				assert.Nil(t, model.WarningCollectorFromContext(ctx))
+				return kerrors.NewNotFound(obj.GetObjectKind().GroupVersionKind().GroupVersion().WithResource("pod").GroupResource(), key.Name)
+			}
+			return nil
+		},
+		DeleteFn: func(ctx context.Context, _ int, _ client.Object, _ ...client.DeleteOption) error {
+			collector := model.WarningCollectorFromContext(ctx)
+			if assert.NotNil(t, collector) {
+				collector.Add(299, "test", "warning during delete")
+			}
+			return nil
+		},
+	}
+	op := New(apis.DefaultCompilers, client, pod, nil, false, metav1.DeletePropagationBackground)
+	out, err := op.Exec(toCtx, apis.NewBindings())
+	assert.Nil(t, err)
+	assert.Nil(t, out)
+	assert.GreaterOrEqual(t, getCalls, 2)
 }

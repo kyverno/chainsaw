@@ -19,3 +19,7 @@ func RegisterWarningsInBindings(ctx context.Context, tc apis.Bindings) apis.Bind
 func ResetWarnings(ctx context.Context) context.Context {
 	return model.ContextWithWarningCollector(ctx, model.NewWarningCollector())
 }
+
+func ClearWarnings(ctx context.Context) context.Context {
+	return model.ContextWithWarningCollector(ctx, nil)
+}
