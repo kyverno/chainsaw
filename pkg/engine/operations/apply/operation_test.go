@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 func Test_apply(t *testing.T) {
@@ -307,6 +308,121 @@ func Test_apply(t *testing.T) {
 			} else {
 				assert.NoError(t, err)
 			}
+		})
+	}
+}
+
+func Test_retry_logic(t *testing.T) {
+	pod := unstructured.Unstructured{
+		Object: map[string]any{
+			"apiVersion": "v1",
+			"kind":       "Pod",
+			"metadata": map[string]any{
+				"name": "test-pod",
+			},
+		},
+	}
+	notFound := kerrors.NewNotFound(schema.GroupResource{Resource: "pods"}, "test-pod")
+	tests := []struct {
+		name          string
+		getFn         func(int, client.Object) error
+		createFn      func(int) error
+		patchFn       func(int) error
+		expect        []v1alpha1.Expectation
+		expectedErr   error
+		expectedCalls int
+	}{{
+		name: "failed expectation after create should not be retried",
+		getFn: func(call int, obj client.Object) error {
+			if call == 0 {
+				return notFound
+			}
+			*obj.(*unstructured.Unstructured) = pod
+			return nil
+		},
+		createFn: func(int) error { return nil },
+		patchFn:  func(int) error { return nil },
+		expect: []v1alpha1.Expectation{{
+			Check: v1alpha1.NewCheck(map[string]any{"($error != null)": true}),
+		}},
+		expectedErr:   errors.New("($error != null): Invalid value: false: Expected value: true"),
+		expectedCalls: 2,
+	}, {
+		name: "failed expectation after patch should not be retried",
+		getFn: func(_ int, obj client.Object) error {
+			*obj.(*unstructured.Unstructured) = pod
+			return nil
+		},
+		patchFn: func(int) error { return nil },
+		expect: []v1alpha1.Expectation{{
+			Check: v1alpha1.NewCheck(map[string]any{"($error != null)": true}),
+		}},
+		expectedErr:   errors.New("($error != null): Invalid value: false: Expected value: true"),
+		expectedCalls: 2,
+	}, {
+		name: "permanent create error should not be retried",
+		getFn: func(int, client.Object) error {
+			return notFound
+		},
+		createFn:      func(int) error { return errors.New("create failed") },
+		expectedErr:   errors.New("create failed"),
+		expectedCalls: 2,
+	}, {
+		name: "conflict error should be retried and eventually succeed",
+		getFn: func(_ int, obj client.Object) error {
+			*obj.(*unstructured.Unstructured) = pod
+			return nil
+		},
+		patchFn: func(call int) error {
+			if call < 2 {
+				return kerrors.NewConflict(schema.GroupResource{Resource: "pods"}, "test-pod", errors.New("conflict error"))
+			}
+			return nil
+		},
+		expectedErr:   nil,
+		expectedCalls: 4,
+	}, {
+		name: "service unavailable error should be retried and eventually succeed",
+		getFn: func(int, client.Object) error {
+			return notFound
+		},
+		createFn: func(call int) error {
+			if call < 2 {
+				return kerrors.NewServiceUnavailable("service unavailable")
+			}
+			return nil
+		},
+		expectedErr:   nil,
+		expectedCalls: 4,
+	}}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var calls int
+			fake := &tclient.FakeClient{
+				GetFn: func(_ context.Context, call int, _ client.ObjectKey, obj client.Object, _ ...client.GetOption) error {
+					calls++
+					return tt.getFn(call, obj)
+				},
+				CreateFn: func(_ context.Context, call int, _ client.Object, _ ...client.CreateOption) error {
+					calls++
+					return tt.createFn(call)
+				},
+				PatchFn: func(_ context.Context, call int, _ client.Object, _ client.Patch, _ ...client.PatchOption) error {
+					calls++
+					return tt.patchFn(call)
+				},
+			}
+			ctx := logging.WithLogger(context.TODO(), &mocks.Logger{})
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			operation := New(apis.DefaultCompilers, fake, pod, nil, nil, false, tt.expect, nil)
+			_, err := operation.Exec(ctx, nil)
+			if tt.expectedErr != nil {
+				assert.EqualError(t, err, tt.expectedErr.Error())
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.Equal(t, tt.expectedCalls, calls)
 		})
 	}
 }
