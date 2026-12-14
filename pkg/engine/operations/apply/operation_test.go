@@ -394,6 +394,33 @@ func Test_retry_logic(t *testing.T) {
 		},
 		expectedErr:   nil,
 		expectedCalls: 4,
+	}, {
+		name: "server timeout error should be retried and eventually succeed",
+		getFn: func(_ int, obj client.Object) error {
+			*obj.(*unstructured.Unstructured) = pod
+			return nil
+		},
+		patchFn: func(call int) error {
+			if call < 2 {
+				return kerrors.NewServerTimeout(schema.GroupResource{Resource: "pods"}, "patch", 10)
+			}
+			return nil
+		},
+		expectedErr:   nil,
+		expectedCalls: 4,
+	}, {
+		name: "too many requests error should be retried and eventually succeed",
+		getFn: func(int, client.Object) error {
+			return notFound
+		},
+		createFn: func(call int) error {
+			if call < 2 {
+				return kerrors.NewTooManyRequests("too many requests", 10)
+			}
+			return nil
+		},
+		expectedErr:   nil,
+		expectedCalls: 4,
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
