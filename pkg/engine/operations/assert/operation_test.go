@@ -96,7 +96,7 @@ func Test_operationAssert(t *testing.T) {
 		expectErr: true,
 		expectedLogs: []string{
 			"ASSERT: RUN - []",
-			"ASSERT: ERROR - [=== ERROR\n---------------\nv1/Pod/test-pod\n---------------\n* spec.containers[0].image: Invalid value: \"fake-image\": Expected value: \"test-image\"\n* spec.containers[0].name: Invalid value: \"fake-container\": Expected value: \"test-container\"\n\n--- expected\n+++ actual\n@@ -4,6 +4,6 @@\n   name: test-pod\n spec:\n   containers:\n-  - image: test-image\n-    name: test-container\n+  - image: fake-image\n+    name: fake-container]",
+			"ASSERT: ERROR - [=== ERROR\n---------------\nv1/Pod/test-pod\n---------------\n* spec.containers[0].image: Invalid value: \"fake-image\": Expected value: \"test-image\"\n* spec.containers[0].name: Invalid value: \"fake-container\": Expected value: \"test-container\"\n\n--- expected\n+++ actual\n@@ -4,6 +4,6 @@\n   name: test-pod\n spec:\n   containers:\n-  - image: test-image\n-    name: test-container\n+  - image: fake-image\n+    name: fake-container\n \n\ncontext deadline exceeded]",
 		},
 	}, {
 		name: "Not found using Get",
@@ -117,7 +117,7 @@ func Test_operationAssert(t *testing.T) {
 			},
 		},
 		expectErr:    true,
-		expectedLogs: []string{"ASSERT: RUN - []", "ASSERT: ERROR - [=== ERROR\nactual resource not found]"},
+		expectedLogs: []string{"ASSERT: RUN - []", "ASSERT: ERROR - [=== ERROR\nactual resource not found\ncontext deadline exceeded]"},
 	}, {
 		name: "Bad assert",
 		expected: unstructured.Unstructured{
@@ -176,7 +176,7 @@ func Test_operationAssert(t *testing.T) {
 				return nil
 			},
 		},
-		expectedLogs: []string{"ASSERT: RUN - []", "ASSERT: ERROR - [=== ERROR\n---------------\nv1/Pod/test-pod\n---------------\n* spec.foo: Required value: field not found in the input object\n\n--- expected\n+++ actual\n@@ -2,6 +2,5 @@\n kind: Pod\n metadata:\n   name: test-pod\n-spec:\n-  foo: bar\n+spec: {}]"},
+		expectedLogs: []string{"ASSERT: RUN - []", "ASSERT: ERROR - [=== ERROR\n---------------\nv1/Pod/test-pod\n---------------\n* spec.foo: Required value: field not found in the input object\n\n--- expected\n+++ actual\n@@ -2,6 +2,5 @@\n kind: Pod\n metadata:\n   name: test-pod\n-spec:\n-  foo: bar\n+spec: {}\n \n\ncontext deadline exceeded]"},
 		expectErr:    true,
 	}, {
 		name: "Successful match using List",
@@ -243,7 +243,7 @@ func Test_operationAssert(t *testing.T) {
 			},
 		},
 		expectErr:    true,
-		expectedLogs: []string{"ASSERT: RUN - []", "ASSERT: ERROR - [=== ERROR\nno actual resource found]"},
+		expectedLogs: []string{"ASSERT: RUN - []", "ASSERT: ERROR - [=== ERROR\ncontext deadline exceeded\nno actual resource found]"},
 	}, {
 		name: "List operation fails",
 		expected: unstructured.Unstructured{
@@ -265,7 +265,29 @@ func Test_operationAssert(t *testing.T) {
 			},
 		},
 		expectErr:    true,
-		expectedLogs: []string{"ASSERT: RUN - []", "ASSERT: ERROR - [=== ERROR\ninternal server error]"},
+		expectedLogs: []string{"ASSERT: RUN - []", "ASSERT: ERROR - [=== ERROR\ncontext deadline exceeded\ninternal server error]"},
+	}, {
+		name: "List operation fails with permanent error",
+		expected: unstructured.Unstructured{
+			Object: map[string]any{
+				"apiVersion": "apps/v1",
+				"kind":       "Deployment",
+				"metadata": map[string]any{
+					"namespace": "test-ns",
+					"labels": map[string]any{
+						"app": "my-app",
+					},
+				},
+			},
+		},
+		client: &tclient.FakeClient{
+			ListFn: func(ctx context.Context, _ int, list client.ObjectList, opts ...client.ListOption) error {
+				t.Helper()
+				return kerror.NewBadRequest("invalid request")
+			},
+		},
+		expectErr:    true,
+		expectedLogs: []string{"ASSERT: RUN - []", "ASSERT: ERROR - [=== ERROR\ninvalid request]"},
 	}, {
 		name: "with namespacer",
 		expected: unstructured.Unstructured{
@@ -359,4 +381,55 @@ func Test_operationAssert(t *testing.T) {
 			assert.Equal(t, tt.expectedLogs, logger.Logs)
 		})
 	}
+}
+
+func Test_operationAssertRetriesTransientReadErrors(t *testing.T) {
+	calls := 0
+	expected := unstructured.Unstructured{
+		Object: map[string]any{
+			"apiVersion": "apps/v1",
+			"kind":       "Deployment",
+			"metadata": map[string]any{
+				"namespace": "test-ns",
+				"labels": map[string]any{
+					"app": "my-app",
+				},
+			},
+		},
+	}
+	c := &tclient.FakeClient{
+		ListFn: func(ctx context.Context, _ int, list client.ObjectList, opts ...client.ListOption) error {
+			t.Helper()
+			calls++
+			switch calls {
+			case 1:
+				return kerror.NewServiceUnavailable("service unavailable")
+			case 2:
+				return kerror.NewUnauthorized("token expired")
+			}
+			uList := list.(*unstructured.UnstructuredList)
+			uList.Items = append(uList.Items, unstructured.Unstructured{
+				Object: map[string]any{
+					"apiVersion": "apps/v1",
+					"kind":       "Deployment",
+					"metadata": map[string]any{
+						"namespace": "test-ns",
+						"labels": map[string]any{
+							"app": "my-app",
+						},
+					},
+				},
+			})
+			return nil
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	operation := New(apis.DefaultCompilers, c, expected, nil, false)
+	logger := &mocks.Logger{}
+	outputs, err := operation.Exec(logging.WithLogger(ctx, logger), nil)
+	assert.Nil(t, outputs)
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"ASSERT: RUN - []", "ASSERT: DONE - []"}, logger.Logs)
+	assert.GreaterOrEqual(t, calls, 3)
 }

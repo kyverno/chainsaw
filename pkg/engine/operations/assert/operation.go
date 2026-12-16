@@ -76,8 +76,8 @@ func (o *operation) execute(ctx context.Context, bindings apis.Bindings, obj uns
 	err := wait.PollUntilContextCancel(ctx, client.PollInterval, false, func(ctx context.Context) (_ bool, err error) {
 		var errs []error
 		defer func() {
-			// record last errors only if there was no real error
-			if err == nil {
+			// record the errors from the latest poll attempt
+			if len(errs) != 0 {
 				lastErrs = errs
 			}
 		}()
@@ -98,6 +98,17 @@ func (o *operation) execute(ctx context.Context, bindings apis.Bindings, obj uns
 			if candidates, err := internal.Read(ctx, &obj, o.client); err != nil {
 				if kerrors.IsNotFound(err) {
 					errs = append(errs, errors.New("actual resource not found"))
+					return false, nil
+				}
+				if ctx.Err() != nil {
+					return false, err
+				}
+				// Retry transient read errors (for example 5xx responses, 401
+				// while a token is being refreshed, timeouts and connection
+				// errors) until the assert succeeds or its context is done.
+				// Only clearly permanent errors should end the assert early.
+				if !isPermanentReadError(err) {
+					errs = append(errs, err)
 					return false, nil
 				}
 				return false, err
@@ -125,10 +136,17 @@ func (o *operation) execute(ctx context.Context, bindings apis.Bindings, obj uns
 	if err == nil {
 		return nil
 	}
-	// eventually return a combination of last errors
+	// return the last poll errors together with the error that ended polling
+	// (for example context deadline exceeded) so the real failure reason is not
+	// hidden by a stale mismatch.
 	if len(lastErrs) != 0 {
-		return multierr.Combine(lastErrs...)
+		return multierr.Combine(append(lastErrs, err)...)
 	}
-	// return received error
 	return err
+}
+
+// isPermanentReadError reports whether a read error is clearly permanent and
+// should stop an assertion instead of being retried.
+func isPermanentReadError(err error) bool {
+	return kerrors.IsForbidden(err) || kerrors.IsBadRequest(err) || kerrors.IsInvalid(err) || kerrors.IsMethodNotSupported(err)
 }
