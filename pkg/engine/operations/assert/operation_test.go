@@ -433,3 +433,68 @@ func Test_operationAssertRetriesTransientReadErrors(t *testing.T) {
 	assert.Equal(t, []string{"ASSERT: RUN - []", "ASSERT: DONE - []"}, logger.Logs)
 	assert.GreaterOrEqual(t, calls, 3)
 }
+
+func Test_operationAssertDiscardsPreviousPollErrors(t *testing.T) {
+	calls := 0
+	expected := unstructured.Unstructured{
+		Object: map[string]any{
+			"apiVersion": "apps/v1",
+			"kind":       "Deployment",
+			"metadata": map[string]any{
+				"namespace": "test-ns",
+				"labels": map[string]any{
+					"app": "my-app",
+				},
+			},
+		},
+	}
+	c := &tclient.FakeClient{
+		ListFn: func(ctx context.Context, _ int, list client.ObjectList, opts ...client.ListOption) error {
+			t.Helper()
+			calls++
+			if calls == 1 {
+				return kerror.NewServiceUnavailable("service unavailable")
+			}
+			return kerror.NewBadRequest("invalid request")
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	operation := New(apis.DefaultCompilers, c, expected, nil, false)
+	logger := &mocks.Logger{}
+	_, err := operation.Exec(logging.WithLogger(ctx, logger), nil)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid request")
+	assert.NotContains(t, err.Error(), "service unavailable")
+	assert.Equal(t, []string{"ASSERT: RUN - []", "ASSERT: ERROR - [=== ERROR\ninvalid request]"}, logger.Logs)
+}
+
+func Test_operationAssertIncludesContextErrorWithReadError(t *testing.T) {
+	expected := unstructured.Unstructured{
+		Object: map[string]any{
+			"apiVersion": "apps/v1",
+			"kind":       "Deployment",
+			"metadata": map[string]any{
+				"namespace": "test-ns",
+				"labels": map[string]any{
+					"app": "my-app",
+				},
+			},
+		},
+	}
+	c := &tclient.FakeClient{
+		ListFn: func(ctx context.Context, _ int, list client.ObjectList, opts ...client.ListOption) error {
+			t.Helper()
+			<-ctx.Done()
+			return errors.New("read failed")
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	operation := New(apis.DefaultCompilers, c, expected, nil, false)
+	logger := &mocks.Logger{}
+	_, err := operation.Exec(logging.WithLogger(ctx, logger), nil)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "read failed")
+	assert.Contains(t, err.Error(), "context deadline exceeded")
+}

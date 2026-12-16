@@ -77,9 +77,7 @@ func (o *operation) execute(ctx context.Context, bindings apis.Bindings, obj uns
 		var errs []error
 		defer func() {
 			// record the errors from the latest poll attempt
-			if len(errs) != 0 {
-				lastErrs = errs
-			}
+			lastErrs = errs
 		}()
 		if obj.GetAPIVersion() == "" || obj.GetKind() == "" {
 			_errs, err := checks.Check(ctx, o.compilers, nil, bindings, new(v1alpha1.NewCheck(obj.UnstructuredContent())))
@@ -100,8 +98,11 @@ func (o *operation) execute(ctx context.Context, bindings apis.Bindings, obj uns
 					errs = append(errs, errors.New("actual resource not found"))
 					return false, nil
 				}
-				if ctx.Err() != nil {
-					return false, err
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					if errors.Is(err, ctxErr) {
+						return false, err
+					}
+					return false, multierr.Combine(err, ctxErr)
 				}
 				// Retry transient read errors (for example 5xx responses, 401
 				// while a token is being refreshed, timeouts and connection
