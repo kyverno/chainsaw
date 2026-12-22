@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-action.json
+
+name: Setup Go
+description: >-
+  Install Go and restore the module and build caches of one kind of job.
+  Jobs that compile differently (race, ko, codegen tools) must use different
+  cache names: a cache key can be saved only once, so with a shared key the
+  first job to finish decides what every other job gets.
+
+inputs:
+  cache-name:
+    description: Name of the cache, one per kind of build
+    required: true
+
+outputs:
+  cache-hit:
+    description: Whether the exact cache key was found
+    value: ${{ steps.restore.outputs.cache-hit }}
+  cache-key:
+    description: Key to save the cache under
+    value: ${{ steps.variables.outputs.key }}
+  cache-paths:
+    description: Paths to save
+    value: ${{ steps.variables.outputs.paths }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: false
+    - id: variables
+      shell: bash
+      env:
+        CACHE_NAME: ${{ inputs.cache-name }}
+        HASH: ${{ hashFiles('**/go.sum', 'Makefile') }}
+      run: |
+        set -euo pipefail
+        prefix="go-${CACHE_NAME}-${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS:-unknown}-$(go env GOVERSION)-"
+        {
+          echo "prefix=$prefix"
+          echo "key=$prefix$HASH"
+          echo "paths<<PATHS"
+          go env GOMODCACHE
+          go env GOCACHE
+          echo "PATHS"
+        } >> "$GITHUB_OUTPUT"
+    - id: restore
+      uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+      with:
+        path: ${{ steps.variables.outputs.paths }}
+        key: ${{ steps.variables.outputs.key }}
+        restore-keys: ${{ steps.variables.outputs.prefix }}
