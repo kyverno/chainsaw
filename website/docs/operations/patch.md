@@ -79,7 +79,7 @@ spec:
     - try:
         - patch:
             # specify resource inline, where a subresource is patched
-            subresoruce: status
+            subresource: status
             resource:
               apiVersion: v1
               kind: Pod
