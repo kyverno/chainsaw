@@ -6,7 +6,26 @@ updates:
       - /hack/controller-gen/
     schedule:
       interval: daily
+    groups:
+      kubernetes:
+        patterns:
+          - k8s.io/*
+          - sigs.k8s.io/*
+      opentelemetry:
+        patterns:
+          - go.opentelemetry.io/*
+      golang-x:
+        patterns:
+          - golang.org/x/*
+      google:
+        patterns:
+          - google.golang.org/*
+          - cloud.google.com/*
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: daily
+    groups:
+      github-actions:
+        patterns:
+          - "*"
