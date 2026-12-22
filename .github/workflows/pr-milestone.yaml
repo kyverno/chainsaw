@@ -134,6 +134,10 @@ jobs:
       - name: Update linked open PRs
         run: |
           set -euo pipefail
+          if [[ ! "$NEW_TITLE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Milestone '${NEW_TITLE}' is not a final release milestone (vX.Y.Z); skipping."
+            exit 0
+          fi
           owner="${REPO%/*}"
           name="${REPO#*/}"
 

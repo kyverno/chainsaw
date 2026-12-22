@@ -77,7 +77,7 @@ jobs:
           echo "Milestone number: $milestone_number"
 
           pr_numbers=$(git log "${range_start}..${RELEASE_TAG}" --format='%H' \
-            | xargs -I{} gh api "repos/${GITHUB_REPOSITORY}/commits/{}/pulls" --jq '.[].number' \
+            | xargs -r -I{} gh api "repos/${GITHUB_REPOSITORY}/commits/{}/pulls" --jq '.[].number' \
             | sort -un)
 
           if [[ -z "$pr_numbers" ]]; then
