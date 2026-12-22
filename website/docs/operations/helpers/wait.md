@@ -145,7 +145,7 @@ spec:
         timeout: 1m
         for:
           # arbitrary JSON path
-          jsonpath:
+          jsonPath:
             path: '{.status.phase}'
             value: Running
 ```
@@ -164,4 +164,8 @@ spec:
         apiVersion: v1
         kind: Pod
         format: json
+        for:
+          condition:
+            name: Ready
+            value: 'true'
 ```
