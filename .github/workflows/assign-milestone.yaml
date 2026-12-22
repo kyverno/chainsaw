@@ -74,7 +74,7 @@ jobs:
           echo "Milestone number: $milestone_number"
 
           pr_numbers=$(git rev-list "$RELEASE_TAG" --not "${earlier_tags[@]}" \
-            | xargs -r -I{} gh api "repos/${GITHUB_REPOSITORY}/commits/{}/pulls" --jq '.[] | select(.merged_at != null) | .number' \
+            | xargs -r -I{} gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/{}/pulls" --jq '.[] | select(.merged_at != null) | .number' \
             | sort -un)
 
           if [[ -z "$pr_numbers" ]]; then
