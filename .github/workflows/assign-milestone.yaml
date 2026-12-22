@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+# Automatically assigns the release milestone (for example, "v0.2.16")
+# to every merged pull request included in a release, at the time the
+# release tag is pushed. The milestone computed from the actual git history
+# of the release is authoritative, so it overrides any milestone a PR may
+# already have (for example, a speculative/target milestone set before merge that
+# turned out to not match the release the PR actually shipped in).
+#
+# This replaces the old approach of requiring a milestone to be set on every
+# pull request before merge.
+
+name: Assign milestone
+
+permissions: {}
+
+on:
+  push:
+    tags:
+      - v*
+
+jobs:
+  assign-milestone:
+    # only run for final release tags (vX.Y.Z), skip pre-releases (for example, v0.2.15-beta.1)
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Assign milestone to merged pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected tag format: $RELEASE_TAG"
+            exit 1
+          fi
+
+          milestone_title="${RELEASE_TAG}"
+          echo "Release tag: $RELEASE_TAG -> milestone: $milestone_title"
+
+          # The release contains every commit reachable from its tag that no earlier
+          # final release tag already reaches. This works for tags cut on main and on
+          # release-* branches, and never re-milestones PRs that shipped earlier.
+          earlier_tags=$(git tag --list 'v*' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            | sort -V \
+            | sed "/^${RELEASE_TAG//./\\.}\$/,\$d")
+          if [[ -z "$earlier_tags" ]]; then
+            echo "::error::Could not find a release tag earlier than $RELEASE_TAG"
+            exit 1
+          fi
+          echo "Previous release tag: $(tail -n1 <<< "$earlier_tags")"
+          mapfile -t earlier_tags <<< "$earlier_tags"
+
+          milestone_number=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/milestones?state=all&per_page=100" \
+            --jq ".[] | select(.title == \"${milestone_title}\") | .number" | head -n1)
+
+          if [[ -z "$milestone_number" ]]; then
+            echo "Milestone \"${milestone_title}\" does not exist, creating it."
+            milestone_number=$(gh api "repos/${GITHUB_REPOSITORY}/milestones" -X POST -f "title=${milestone_title}" --jq '.number')
+          fi
+          echo "Milestone number: $milestone_number"
+
+          pr_numbers=$(git rev-list "$RELEASE_TAG" --not "${earlier_tags[@]}" \
+            | xargs -r -I{} gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/{}/pulls" --jq '.[] | select(.merged_at != null) | .number' \
+            | sort -un)
+
+          if [[ -z "$pr_numbers" ]]; then
+            echo "No pull requests found in $RELEASE_TAG."
+            exit 0
+          fi
+
+          for pr in $pr_numbers; do
+            current_milestone=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${pr}" --jq '.milestone.title // ""')
+            if [[ "$current_milestone" == "$milestone_title" ]]; then
+              echo "PR #${pr} already correctly milestoned \"${milestone_title}\", skipping."
+              continue
+            fi
+            if [[ -n "$current_milestone" ]]; then
+              echo "PR #${pr} has milestone \"${current_milestone}\", but actually shipped in \"${milestone_title}\". Correcting it."
+            else
+              echo "Assigning milestone \"${milestone_title}\" to PR #${pr}."
+            fi
+            gh api "repos/${GITHUB_REPOSITORY}/issues/${pr}" -X PATCH -f "milestone=${milestone_number}" > /dev/null
+          done
