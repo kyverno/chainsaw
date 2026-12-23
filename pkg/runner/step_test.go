@@ -24,6 +24,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/utils/clock"
+	"k8s.io/utils/ptr"
 )
 
 // fakeKubectl puts a kubectl that does nothing first in the PATH, so that
@@ -877,4 +878,74 @@ func TestRunner_CatchIsLocalToStep(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(logs, "CATCH: BEGIN"))
 	assert.Contains(t, logs, "failed-step-catch")
 	assert.NotContains(t, logs, "successful-step-catch")
+}
+
+func TestRunner_StepCleanup(t *testing.T) {
+	tests := []struct {
+		name           string
+		testSkipDelete bool
+		stepSkipDelete *bool
+		wantCleanup    bool
+	}{{
+		name:        "default",
+		wantCleanup: true,
+	}, {
+		name:           "skip delete inherited",
+		testSkipDelete: true,
+		wantCleanup:    false,
+	}, {
+		name:           "skip delete in step",
+		stepSkipDelete: ptr.To(true),
+		wantCleanup:    false,
+	}, {
+		name:           "skip delete disabled in step",
+		testSkipDelete: true,
+		stepSkipDelete: ptr.To(false),
+		wantCleanup:    true,
+	}}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logger := &fakeLogger.Logger{}
+			ctx := logging.WithLogger(context.Background(), logger)
+			tc := enginecontext.MakeContext(
+				clock.RealClock{},
+				apis.NewBindings(),
+				mocks.Registry{},
+			).WithTimeouts(v1alpha1.Timeouts{
+				Exec: &metav1.Duration{Duration: 5 * time.Second},
+			}).WithSkipDelete(tt.testSkipDelete)
+			step := v1alpha1.TestStep{
+				TestStepSpec: v1alpha1.TestStepSpec{
+					SkipDelete: tt.stepSkipDelete,
+					Try: []v1alpha1.Operation{{
+						Command: &v1alpha1.Command{Entrypoint: "/bin/sh", Args: []string{"-c", "echo from-try"}},
+					}},
+					Finally: []v1alpha1.CatchFinally{{
+						Command: &v1alpha1.Command{Entrypoint: "/bin/sh", Args: []string{"-c", "echo from-finally"}},
+					}},
+					Cleanup: []v1alpha1.CatchFinally{{
+						Command: &v1alpha1.Command{Entrypoint: "/bin/sh", Args: []string{"-c", "echo from-cleanup"}},
+					}},
+				},
+			}
+			failed := false
+			var cleanups []func()
+			r := runner{}
+			r.runStep(ctx, func(f func()) { cleanups = append(cleanups, f) }, func() { failed = true }, tc, step, &model.TestReport{})
+			for _, cleanup := range cleanups {
+				cleanup()
+			}
+			assert.False(t, failed)
+			logs := strings.Join(logger.Logs, "\n")
+			assert.Contains(t, logs, "from-try")
+			assert.Contains(t, logs, "from-finally")
+			if tt.wantCleanup {
+				assert.Contains(t, logs, "from-cleanup")
+				assert.NotContains(t, logs, "CLEANUP: SKIP -")
+			} else {
+				assert.NotContains(t, logs, "from-cleanup")
+				assert.Contains(t, logs, "CLEANUP: SKIP -")
+			}
+		})
+	}
 }

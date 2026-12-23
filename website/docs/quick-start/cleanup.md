@@ -90,6 +90,15 @@ spec:
           rm -f ./dynamic
 ```
 
+## Skip cleanup
+
+Use the `--skip-delete` flag to look at the state of the cluster after the tests ran.
+Both automatic and manual cleanup are skipped:
+
+```bash
+chainsaw test --skip-delete
+```
+
 ## Next step
 
 At this point, we covered the main Chainsaw features.
