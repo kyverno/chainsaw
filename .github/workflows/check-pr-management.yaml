@@ -27,4 +27,4 @@ jobs:
   validate:
     permissions:
       contents: read
-    uses: kyverno/assistant/.github/workflows/pr-management-validate.yml@3853aaa829a1067d0990269ade6598d3e30ba9cd
+    uses: kyverno/assistant/.github/workflows/pr-management-validate.yml@48c06593e81240d454d4ae45caf5003481ee2852
