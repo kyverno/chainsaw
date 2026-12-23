@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,7 +26,19 @@ import (
 	"k8s.io/utils/clock"
 )
 
+// fakeKubectl puts a kubectl that does nothing first in the PATH, so that
+// collectors such as podLogs don't depend on the state of a cluster.
+func fakeKubectl(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	//nolint:gosec // it has to be executable
+	err := os.WriteFile(filepath.Join(dir, "kubectl"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	assert.NoError(t, err)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 func TestStepProcessor_Run(t *testing.T) {
+	fakeKubectl(t)
 	config, err := config.DefaultConfiguration()
 	if err != nil {
 		assert.NoError(t, err)

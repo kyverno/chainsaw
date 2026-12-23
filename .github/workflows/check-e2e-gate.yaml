@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+name: Check E2E gate
+
+permissions: {}
+
+on:
+  pull_request:
+    paths:
+      - .github/tests/**
+      - .github/workflows/check-e2e-gate.yaml
+      - .github/workflows/e2e-gate.yaml
+
+jobs:
+  test-e2e-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run tests
+        run: node --test .github/tests/*.test.mjs

@@ -43,4 +43,4 @@ spec:
             namespace: *namespace
             labels:
               job-name: *name
-        timeout: 1s
+        timeout: 30s

@@ -21,6 +21,15 @@ needs-info:
 merge-conflicts:
   color: b60205
   description: PR has merge conflicts
+e2e-failure:
+  color: b60205
+  description: E2E tests fail on a branch; blocks its pull requests until closed
+e2e-gate-bypass:
+  color: fbca04
+  description: Lets the PR that fixes the branch through the E2E gate, and runs the E2E tests on it
+run-e2e:
+  color: 1d76db
+  description: Run the E2E tests on this PR before merge
 
 area/docs:
   color: 0075ca

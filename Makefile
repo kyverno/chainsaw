@@ -19,6 +19,7 @@ endif
 KO_REGISTRY                        := ko.local
 KO_TAGS                            := $(GIT_SHA)
 KIND_IMAGE                         ?= kindest/node:v1.35.0
+# Set SKIP_CODEGEN to build without running codegen, go fmt and go vet first (CI checks them in other jobs)
 
 #########
 # TOOLS #
@@ -247,9 +248,12 @@ vet: ## Run go vet
 	@go vet ./...
 
 .PHONY: $(CLI_BIN)
+ifndef SKIP_CODEGEN
 $(CLI_BIN): fmt
 $(CLI_BIN): vet
 $(CLI_BIN): codegen-crds
+endif
+$(CLI_BIN):
 	@echo Build cli binary... >&2
 	@CGO_ENABLED=$(CGO_ENABLED) GOOS=$(GOOS) go build -o ./$(CLI_BIN) -ldflags=$(LD_FLAGS) .
 
@@ -261,8 +265,10 @@ build: $(CLI_BIN) ## Build
 
 .PHONY: build-ko
 build-ko: ## Build Docker image with ko
+ifndef SKIP_CODEGEN
 build-ko: fmt
 build-ko: vet
+endif
 build-ko: $(KO)
 	@echo "Build Docker image with ko..." >&2
 	@LD_FLAGS=$(LD_FLAGS) KO_DOCKER_REPO=$(KO_REGISTRY) \
@@ -275,12 +281,13 @@ build-ko: $(KO)
 SET_FLAGS ?= --set env=poc --set clusterDirectory=my-cluster
 SET_STRING_FLAGS ?= --set-string image.tag=01
 
+# -count=1: some tests use the cluster, so a cached result can be stale
 .PHONY: tests
 tests: ## Run tests
 tests: $(CLI_BIN)
 	@echo Running tests... >&2
-	@cd ./hack/controller-gen && go test ./... -race
-	@go test ./... -race -coverprofile=coverage.out -covermode=atomic
+	@cd ./hack/controller-gen && go test ./... -race -count=1
+	@go test ./... -race -count=1 -coverprofile=coverage.out -covermode=atomic
 	@go tool cover -html=coverage.out
 
 .PHONY: e2e-tests

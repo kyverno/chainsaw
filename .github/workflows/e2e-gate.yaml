@@ -1,0 +1,167 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+# Reports an "E2E Gate" commit status on every open pull request. It is red
+# while an issue labelled e2e-failure is open for the base branch of the pull
+# request, see e2e.yaml. To enforce it, "E2E Gate" must be a required status
+# check.
+#
+# It is a commit status rather than the result of this job, so that it can
+# change without a push to the pull request.
+#
+# - The e2e-gate-bypass label lets a single pull request through.
+# - An e2e-failure issue opened by hand, without the marker that e2e.yaml
+#   writes, blocks every branch.
+#
+# .github/pr-management.json matches "E2E Gate" and "Sync E2E Gate status" by
+# name.
+
+name: E2E gate
+
+permissions: {}
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - edited
+      - labeled
+      - unlabeled
+  issues:
+    types:
+      - closed
+      - reopened
+      - deleted
+      - labeled
+      - unlabeled
+  # Started by e2e.yaml when it has updated the tracking issue.
+  workflow_dispatch: {}
+  # Repairs what an event missed, for example after an API error.
+  schedule:
+    - cron: '7,37 * * * *'
+
+jobs:
+  gate:
+    name: Sync E2E Gate status
+    # Label events matter only for the labels below, and edits only when the
+    # base branch changed. A deleted issue arrives without its labels.
+    if: >-
+      !github.event.repository.fork && (
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
+      (github.event_name == 'pull_request_target' &&
+        (contains(fromJSON('["opened", "reopened", "synchronize"]'), github.event.action) ||
+          github.event.label.name == 'e2e-gate-bypass' ||
+          (github.event.action == 'edited' && github.event.changes.base))) ||
+      (github.event_name == 'issues' &&
+        (github.event.action == 'deleted' ||
+          contains(github.event.issue.labels.*.name, 'e2e-failure') ||
+          github.event.label.name == 'e2e-failure')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Every run covers all open pull requests, and runs go one at a time, so
+    # that an older run can't overwrite a newer status. Of the runs that wait,
+    # only the newest is needed.
+    concurrency:
+      group: e2e-gate
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      statuses: write
+    steps:
+      # No checkout: under pull_request_target this job holds a write token, so
+      # it never runs code from the pull request.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          retries: 3
+          script: |
+            const { owner, repo } = context.repo;
+            const CONTEXT = 'E2E Gate';
+            const FAILURE_LABEL = 'e2e-failure';
+            const BYPASS_LABEL = 'e2e-gate-bypass';
+
+            // Filtered here and not by the API: in kyverno/kyverno the
+            // label-filtered list has come back empty while an issue was open.
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner, repo, state: 'open', per_page: 100
+            });
+            const blockers = issues
+              .filter(i => !i.pull_request && i.labels.some(l => l.name === FAILURE_LABEL))
+              .map(i => ({
+                number: i.number,
+                url: i.html_url,
+                // The marker is written by the failure-issue action.
+                branch: (/<!-- workflow-failure:.*:refs\/heads\/(.+?) -->/.exec(i.body || '') || [])[1],
+              }));
+            core.info(`Open ${FAILURE_LABEL} issues: ${blockers.map(b => `#${b.number} (${b.branch || 'all branches'})`).join(', ') || 'none'}`);
+
+            function desiredStatus(pr) {
+              if (pr.labels.nodes.some(l => l.name === BYPASS_LABEL)) {
+                return { state: 'success', description: `Bypassed by the ${BYPASS_LABEL} label` };
+              }
+              const blocking = blockers.filter(b => !b.branch || b.branch === pr.baseRefName);
+              if (blocking.length === 0) {
+                return { state: 'success', description: `E2E tests are not failing on ${pr.baseRefName}`.slice(0, 140) };
+              }
+              return {
+                state: 'failure',
+                description: `Not caused by this PR: E2E tests fail on ${pr.baseRefName}, see ${blocking.map(b => `#${b.number}`).join(', ')}`.slice(0, 140),
+                target_url: blocking[0].url,
+              };
+            }
+
+            const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
+            const failed = [];
+            let written = 0;
+            // A commit has one status, however many pull requests it heads. If
+            // any of them is blocked, so is the commit.
+            const bySha = new Map();
+            for (const { number, head } of prs) {
+              bySha.set(head.sha, [...(bySha.get(head.sha) || []), number]);
+            }
+            for (const [sha, numbers] of bySha) {
+              try {
+                // Read each pull request just before writing, so that a label
+                // added since the list was read counts.
+                const fresh = [];
+                for (const number of numbers) {
+                  const res = await github.graphql(
+                    `query($owner: String!, $repo: String!, $number: Int!) {
+                      repository(owner: $owner, name: $repo) {
+                        pullRequest(number: $number) {
+                          state baseRefName headRefOid
+                          labels(first: 100) { nodes { name } }
+                          commits(last: 1) { nodes { commit { oid status { context(name: "${CONTEXT}") { state description targetUrl } } } } }
+                        }
+                      }
+                    }`, { owner, repo, number });
+                  const pr = res.repository.pullRequest;
+                  if (pr.state === 'OPEN' && pr.headRefOid === sha) fresh.push(pr);
+                }
+                if (fresh.length === 0) continue; // closed or pushed to since
+                const wants = fresh.map(desiredStatus);
+                const want = wants.find(w => w.state === 'failure') || wants[0];
+                const commit = fresh[0].commits.nodes[0]?.commit;
+                const current = commit?.oid === sha ? commit.status?.context : null;
+                if (current && current.state.toLowerCase() === want.state &&
+                    current.description === want.description &&
+                    (current.targetUrl || undefined) === want.target_url) {
+                  continue;
+                }
+                // GitHub limits how fast content can be created.
+                if (written > 0) await new Promise(resolve => setTimeout(resolve, 1000));
+                await github.rest.repos.createCommitStatus({ owner, repo, sha, context: CONTEXT, ...want });
+                written++;
+                core.info(`#${numbers.join(', #')}: ${want.state}, ${want.description}`);
+              } catch (err) {
+                failed.push(...numbers);
+                core.warning(`Could not update #${numbers.join(', #')}: ${err.message || err}`);
+              }
+            }
+            core.info(`Checked ${prs.length} pull request(s), updated ${written}.`);
+            if (failed.length > 0) {
+              core.setFailed(`Could not update ${failed.map(n => `#${n}`).join(', ')}. The scheduled run retries.`);
+            }

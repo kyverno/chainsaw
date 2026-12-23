@@ -16,7 +16,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Runs on main and release branches save the Go caches, so let them finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   codegen-verify:
@@ -25,11 +26,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        id: setup-go
+        uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
+          cache-name: codegen
       - name: Verify codegen
         run: |
           set -e
           make verify-codegen
+      - name: Save Go cache
+        if: github.event_name == 'push' && steps.setup-go.outputs.cache-hit != 'true'
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ${{ steps.setup-go.outputs.cache-paths }}
+          key: ${{ steps.setup-go.outputs.cache-key }}
