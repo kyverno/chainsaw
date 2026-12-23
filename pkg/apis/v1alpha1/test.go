@@ -52,7 +52,7 @@ type TestSpec struct {
 	// +optional
 	Concurrent *bool `json:"concurrent,omitempty"`
 
-	// SkipDelete determines whether the resources created by the test should be deleted after the test is executed.
+	// SkipDelete determines whether to keep the resources created by the test and skip the cleanup statements of its steps.
 	// +optional
 	SkipDelete *bool `json:"skipDelete,omitempty"`
 

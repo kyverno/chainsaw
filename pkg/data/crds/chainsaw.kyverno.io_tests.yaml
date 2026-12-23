@@ -966,8 +966,8 @@ spec:
                 description: Skip determines whether the test should skipped.
                 type: boolean
               skipDelete:
-                description: SkipDelete determines whether the resources created by
-                  the test should be deleted after the test is executed.
+                description: SkipDelete determines whether to keep the resources created
+                  by the test and skip the cleanup statements of its steps.
                 type: boolean
               steps:
                 description: Steps defining the test.
@@ -3482,8 +3482,8 @@ spec:
                       description: Name of the step.
                       type: string
                     skipDelete:
-                      description: SkipDelete determines whether the resources created
-                        by the step should be deleted after the test step is executed.
+                      description: SkipDelete determines whether to keep the resources
+                        created by the step and skip its cleanup statement.
                       type: boolean
                     template:
                       description: Template determines whether resources should be

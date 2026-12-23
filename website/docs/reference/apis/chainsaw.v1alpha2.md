@@ -35,7 +35,7 @@ auto_generated: true
 
 | Field | Type | Required | Inline | Description |
 |---|---|---|---|---|
-| `skipDelete` | `bool` |  |  | <p>If set, do not delete the resources after running a test.</p> |
+| `skipDelete` | `bool` |  |  | <p>If set, do not delete the resources and do not run step cleanup statements after running a test.</p> |
 | `delayBeforeCleanup` | [`meta/v1.Duration`](https://pkg.go.dev/k8s.io/apimachinery/pkg/apis/meta/v1#Duration) |  |  | <p>DelayBeforeCleanup adds a delay between the time a test ends and the time cleanup starts.</p> |
 
 ## ConfigurationSpec     {#chainsaw-kyverno-io-v1alpha2-ConfigurationSpec}
