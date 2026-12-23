@@ -1,6 +1,6 @@
 module github.com/kyverno/chainsaw/hack/controller-gen
 
-go 1.26.0
+go 1.26.12
 
 require (
 	github.com/spf13/cobra v1.10.2

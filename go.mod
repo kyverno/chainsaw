@@ -1,6 +1,6 @@
 module github.com/kyverno/chainsaw
 
-go 1.26.0
+go 1.26.12
 
 require (
 	github.com/Masterminds/sprig/v3 v3.3.0
