@@ -329,13 +329,7 @@ func Command() *cobra.Command {
 			}
 			// TODO: we may want to find a sort key here ?
 			if options.shardCount > 0 {
-				shardLen := float64(len(tests)) / float64(options.shardCount)
-				shardStart := int(shardLen * float64(options.shardIndex))
-				shardEnd := int(shardLen * float64(options.shardIndex+1))
-				if options.shardIndex == options.shardCount-1 {
-					shardEnd = len(tests)
-				}
-				tests = tests[shardStart:shardEnd]
+				tests = shardTests(tests, options.shardIndex, options.shardCount)
 			}
 			var testToRun []discovery.Test
 			for _, test := range tests {
@@ -481,4 +475,14 @@ func Command() *cobra.Command {
 		panic(err)
 	}
 	return cmd
+}
+
+func shardTests(tests []discovery.Test, index, count int) []discovery.Test {
+	shardLen := float64(len(tests)) / float64(count)
+	start := int(shardLen * float64(index))
+	end := int(shardLen * float64(index+1))
+	if index == count-1 {
+		end = len(tests)
+	}
+	return tests[start:end]
 }

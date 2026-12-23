@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kyverno/chainsaw/pkg/discovery"
 	chainsawvalues "github.com/kyverno/chainsaw/pkg/loaders/values"
 	"github.com/stretchr/testify/assert"
 	"helm.sh/helm/v4/pkg/strvals"
@@ -280,37 +281,19 @@ func TestValuesMergeWithSetFlags(t *testing.T) {
 	}
 }
 
-func TestShardSelection(t *testing.T) {
-	dir := t.TempDir()
-	for _, name := range []string{"t-a", "t-b", "t-c", "t-d", "t-e"} {
-		testDir := filepath.Join(dir, name)
-		assert.NoError(t, os.Mkdir(testDir, 0o755))
-		content := "apiVersion: chainsaw.kyverno.io/v1alpha1\nkind: Test\nmetadata:\n  name: " + name +
-			"\nspec:\n  steps:\n  - try:\n    - script:\n        content: echo hi\n"
-		assert.NoError(t, os.WriteFile(filepath.Join(testDir, "chainsaw-test.yaml"), []byte(content), 0o600))
+func TestShardTests(t *testing.T) {
+	var tests []discovery.Test
+	for _, name := range []string{"a", "b", "c", "d", "e"} {
+		tests = append(tests, discovery.Test{BasePath: name})
 	}
-	tests := []struct {
-		index   string
-		listed  []string
-		omitted []string
-	}{
-		{index: "0", listed: []string{"- t-a (", "- t-b ("}, omitted: []string{"- t-c (", "- t-d (", "- t-e ("}},
-		{index: "1", listed: []string{"- t-c (", "- t-d (", "- t-e ("}, omitted: []string{"- t-a (", "- t-b ("}},
+	names := func(in []discovery.Test) []string {
+		var out []string
+		for _, test := range in {
+			out = append(out, test.BasePath)
+		}
+		return out
 	}
-	for _, tt := range tests {
-		t.Run("shard "+tt.index, func(t *testing.T) {
-			cmd := Command()
-			cmd.SetArgs([]string{"--no-cluster", "--shard-count=2", "--shard-index=" + tt.index, dir})
-			stdout := bytes.NewBufferString("")
-			cmd.SetOut(stdout)
-			cmd.SetErr(bytes.NewBufferString(""))
-			assert.NoError(t, cmd.Execute())
-			for _, name := range tt.listed {
-				assert.Contains(t, stdout.String(), name)
-			}
-			for _, name := range tt.omitted {
-				assert.NotContains(t, stdout.String(), name)
-			}
-		})
-	}
+	assert.Equal(t, []string{"a", "b"}, names(shardTests(tests, 0, 2)))
+	assert.Equal(t, []string{"c", "d", "e"}, names(shardTests(tests, 1, 2)))
+	assert.Equal(t, []string{"a", "b", "c", "d", "e"}, names(shardTests(tests, 0, 1)))
 }
