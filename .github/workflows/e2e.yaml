@@ -26,6 +26,9 @@ on:
       - reopened
       - synchronize
       - labeled
+      # The base branch can change. Title edits also run the tests again on a
+      # labelled pull request: skipping them would replace the real results.
+      - edited
   push:
     branches:
       - main

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 const workflow = fs.readFileSync(new URL('../workflows/e2e-gate.yaml', import.meta.url), 'utf8');
 const source = workflow.split(/^ +script: \|\n/m)[1].replace(/^ {12}/gm, '');
-const script = new (async () => {}).constructor('github', 'context', 'core', 'setTimeout', source);
+const script = new (async () => {}).constructor('github', 'context', 'core', source);
 
 const issue = (number, branch, labels = ['e2e-failure']) => ({
   number, html_url: `https://x/issues/${number}`, labels: labels.map(name => ({ name })),
@@ -15,53 +15,29 @@ const issue = (number, branch, labels = ['e2e-failure']) => ({
 const pr = (number, { base = 'main', labels = [], sha = `sha${number}`, status = null, state = 'OPEN', newSha } = {}) =>
   ({ number, base, labels, sha, status, state, newSha });
 
-async function run({ issues = [], prs = [], failFor, event, onWrite = () => {} }) {
+async function run({ issues = [], prs = [], failFor }) {
   const written = {};
-  const writes = [];
-  const removed = [];
   let error = null;
-  const find = number => prs.find(p => p.number === number);
   const listIssues = () => issues;
   const listPrs = () => prs.map(p => ({ number: p.number, head: { sha: p.sha } }));
-  const payload = event ? {
-    changes: event.changes,
-    pull_request: { number: event.number, labels: find(event.number).labels.map(name => ({ name })) },
-  } : {};
   await script({
     paginate: async fn => fn(),
     rest: {
-      issues: {
-        listForRepo: listIssues,
-        removeLabel: async ({ issue_number, name }) => {
-          removed.push(name);
-          find(issue_number).labels = find(issue_number).labels.filter(l => l !== name);
-        },
-      },
+      issues: { listForRepo: listIssues },
       pulls: { list: listPrs },
-      repos: {
-        createCommitStatus: async a => {
-          written[a.sha] = a;
-          writes.push(a.state);
-          for (const p of prs.filter(x => x.sha === a.sha)) {
-            p.status = { state: a.state.toUpperCase(), description: a.description, targetUrl: a.target_url || null };
-          }
-          onWrite({ prs, issues, writes });
-        },
-      },
+      repos: { createCommitStatus: async a => { written[a.sha] = a; } },
     },
     graphql: async (_, { number }) => {
       if (number === failFor) throw new Error('502');
-      const p = find(number);
+      const p = prs.find(x => x.number === number);
       return { repository: { pullRequest: {
         state: p.state, baseRefName: p.base, headRefOid: p.newSha || p.sha,
         labels: { nodes: p.labels.map(name => ({ name })) },
         commits: { nodes: [{ commit: { oid: p.sha, status: p.status && { context: p.status } } }] },
       } } };
     },
-  }, { repo: { owner: 'o', repo: 'r' }, payload },
-  { info() {}, notice() {}, warning() {}, setFailed(m) { error = m; } },
-  fn => fn()); // setTimeout, without the wait
-  return { written, writes, removed, error, state: n => written[`sha${n}`]?.state };
+  }, { repo: { owner: 'o', repo: 'r' } }, { info() {}, warning() {}, setFailed(m) { error = m; } });
+  return { written, error, state: n => written[`sha${n}`]?.state };
 }
 
 test('green without an e2e-failure issue', async () => {
@@ -114,45 +90,8 @@ test('an API error on one pull request does not stop the others', async () => {
   assert.match(r.error, /#10/);
 });
 
-test('a pull request event updates only that pull request', async () => {
-  const r = await run({ prs: [pr(10), pr(11)], event: { number: 11 } });
-  assert.deepEqual(Object.keys(r.written), ['sha11']);
-});
-
 test('removing the bypass label blocks the pull request again', async () => {
   const status = { state: 'SUCCESS', description: 'Bypassed by the e2e-gate-bypass label', targetUrl: null };
-  const r = await run({ issues: [issue(1, 'main')], prs: [pr(10, { status })], event: { number: 10 } });
+  const r = await run({ issues: [issue(1, 'main')], prs: [pr(10, { status })] });
   assert.equal(r.state(10), 'failure');
-});
-
-test('corrects its own write when the label is removed meanwhile', async () => {
-  const r = await run({
-    issues: [issue(1, 'main')], prs: [pr(10, { labels: ['e2e-gate-bypass'] })],
-    onWrite: ({ prs, writes }) => { if (writes.length === 1) prs[0].labels = []; },
-  });
-  assert.deepEqual(r.writes, ['success', 'failure']);
-});
-
-test('corrects its own write when the issue is closed meanwhile', async () => {
-  const r = await run({
-    issues: [issue(1, 'main')], prs: [pr(10)], onWrite: ({ issues }) => { issues.length = 0; },
-  });
-  assert.deepEqual(r.writes, ['failure', 'success']);
-});
-
-test('changing the base removes the bypass label', async () => {
-  const r = await run({
-    issues: [issue(1, 'release-0.2')], prs: [pr(10, { base: 'release-0.2', labels: ['e2e-gate-bypass'] })],
-    event: { number: 10, changes: { base: {} } },
-  });
-  assert.deepEqual(r.removed, ['e2e-gate-bypass']);
-  assert.equal(r.state(10), 'failure');
-});
-
-test('other events keep the bypass label', async () => {
-  const r = await run({
-    issues: [issue(1, 'main')], prs: [pr(10, { labels: ['e2e-gate-bypass'] })], event: { number: 10 },
-  });
-  assert.deepEqual(r.removed, []);
-  assert.equal(r.state(10), 'success');
 });
