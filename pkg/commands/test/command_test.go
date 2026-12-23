@@ -279,3 +279,38 @@ func TestValuesMergeWithSetFlags(t *testing.T) {
 		t.Fatalf("num: got %v want %v", got, want)
 	}
 }
+
+func TestShardSelection(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"t-a", "t-b", "t-c", "t-d", "t-e"} {
+		testDir := filepath.Join(dir, name)
+		assert.NoError(t, os.Mkdir(testDir, 0o755))
+		content := "apiVersion: chainsaw.kyverno.io/v1alpha1\nkind: Test\nmetadata:\n  name: " + name +
+			"\nspec:\n  steps:\n  - try:\n    - script:\n        content: echo hi\n"
+		assert.NoError(t, os.WriteFile(filepath.Join(testDir, "chainsaw-test.yaml"), []byte(content), 0o600))
+	}
+	tests := []struct {
+		index   string
+		listed  []string
+		omitted []string
+	}{
+		{index: "0", listed: []string{"- t-a (", "- t-b ("}, omitted: []string{"- t-c (", "- t-d (", "- t-e ("}},
+		{index: "1", listed: []string{"- t-c (", "- t-d (", "- t-e ("}, omitted: []string{"- t-a (", "- t-b ("}},
+	}
+	for _, tt := range tests {
+		t.Run("shard "+tt.index, func(t *testing.T) {
+			cmd := Command()
+			cmd.SetArgs([]string{"--no-cluster", "--shard-count=2", "--shard-index=" + tt.index, dir})
+			stdout := bytes.NewBufferString("")
+			cmd.SetOut(stdout)
+			cmd.SetErr(bytes.NewBufferString(""))
+			assert.NoError(t, cmd.Execute())
+			for _, name := range tt.listed {
+				assert.Contains(t, stdout.String(), name)
+			}
+			for _, name := range tt.omitted {
+				assert.NotContains(t, stdout.String(), name)
+			}
+		})
+	}
+}
