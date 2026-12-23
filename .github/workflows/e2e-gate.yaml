@@ -8,7 +8,9 @@
 # It is a commit status rather than the result of this job, so that it can
 # change without a push to the pull request.
 #
-# - The e2e-gate-bypass label lets a single pull request through.
+# - The e2e-gate-bypass label lets a single pull request through. It counts for
+#   one base branch: when the base changes, the label is removed. Adding it
+#   again runs the E2E tests against the new base.
 # - An e2e-failure issue opened by hand, without the marker that e2e.yaml
 #   writes, blocks every branch.
 #
@@ -60,15 +62,17 @@ jobs:
           github.event.label.name == 'e2e-failure')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Every run covers all open pull requests, so runs can wait for each other,
-    # and of those that wait only the newest is needed.
+    # A pull request event updates only that pull request, and doesn't wait for
+    # a run that covers all of them: removing the bypass label must take effect
+    # quickly.
     concurrency:
-      group: e2e-gate
+      group: e2e-gate-${{ github.event.pull_request.number || 'all' }}
       cancel-in-progress: false
     permissions:
       contents: read
       issues: read
-      pull-requests: read
+      # pull-requests: write lets the job remove the bypass label
+      pull-requests: write
       statuses: write
     steps:
       # No checkout: under pull_request_target this job holds a write token, so
@@ -84,17 +88,20 @@ jobs:
 
             // Filtered here and not by the API: in kyverno/kyverno the
             // label-filtered list has come back empty while an issue was open.
-            const issues = await github.paginate(github.rest.issues.listForRepo, {
-              owner, repo, state: 'open', per_page: 100
-            });
-            const blockers = issues
-              .filter(i => !i.pull_request && i.labels.some(l => l.name === FAILURE_LABEL))
-              .map(i => ({
-                number: i.number,
-                url: i.html_url,
-                // The marker is written by the failure-issue action.
-                branch: (/<!-- workflow-failure:.*:refs\/heads\/(.+?) -->/.exec(i.body || '') || [])[1],
-              }));
+            async function listBlockers() {
+              const issues = await github.paginate(github.rest.issues.listForRepo, {
+                owner, repo, state: 'open', per_page: 100
+              });
+              return issues
+                .filter(i => !i.pull_request && i.labels.some(l => l.name === FAILURE_LABEL))
+                .map(i => ({
+                  number: i.number,
+                  url: i.html_url,
+                  // The marker is written by the failure-issue action.
+                  branch: (/<!-- workflow-failure:.*:refs\/heads\/(.+?) -->/.exec(i.body || '') || [])[1],
+                }));
+            }
+            let blockers = await listBlockers();
             core.info(`Open ${FAILURE_LABEL} issues: ${blockers.map(b => `#${b.number} (${b.branch || 'all branches'})`).join(', ') || 'none'}`);
 
             function desiredStatus(pr) {
@@ -112,35 +119,50 @@ jobs:
               };
             }
 
+            const eventPr = context.payload.pull_request;
+            if (eventPr && context.payload.changes?.base &&
+                eventPr.labels.some(l => l.name === BYPASS_LABEL)) {
+              try {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: eventPr.number, name: BYPASS_LABEL });
+                core.notice(`Removed ${BYPASS_LABEL} from #${eventPr.number}: its base branch changed.`);
+              } catch (err) {
+                if (err.status !== 404) throw err; // already removed
+              }
+            }
+
             const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
-            const failed = [];
-            let written = 0;
             // A commit has one status, however many pull requests it heads. If
             // any of them is blocked, so is the commit.
             const bySha = new Map();
             for (const { number, head } of prs) {
               bySha.set(head.sha, [...(bySha.get(head.sha) || []), number]);
             }
-            for (const [sha, numbers] of bySha) {
-              try {
-                // Read each pull request just before writing, so that a label
-                // added since the list was read counts.
+
+            async function readPr(number) {
+              const res = await github.graphql(
+                `query($owner: String!, $repo: String!, $number: Int!) {
+                  repository(owner: $owner, name: $repo) {
+                    pullRequest(number: $number) {
+                      state baseRefName headRefOid
+                      labels(first: 100) { nodes { name } }
+                      commits(last: 1) { nodes { commit { oid status { context(name: "${CONTEXT}") { state description targetUrl } } } } }
+                    }
+                  }
+                }`, { owner, repo, number });
+              return res.repository.pullRequest;
+            }
+
+            // Runs for a pull request and for all of them can overlap. So after
+            // a write everything is read again, until the status is right: a
+            // run that wrote an outdated status corrects it.
+            async function sync(sha, numbers) {
+              for (let attempt = 0; attempt < 3; attempt++) {
                 const fresh = [];
                 for (const number of numbers) {
-                  const res = await github.graphql(
-                    `query($owner: String!, $repo: String!, $number: Int!) {
-                      repository(owner: $owner, name: $repo) {
-                        pullRequest(number: $number) {
-                          state baseRefName headRefOid
-                          labels(first: 100) { nodes { name } }
-                          commits(last: 1) { nodes { commit { oid status { context(name: "${CONTEXT}") { state description targetUrl } } } } }
-                        }
-                      }
-                    }`, { owner, repo, number });
-                  const pr = res.repository.pullRequest;
+                  const pr = await readPr(number);
                   if (pr.state === 'OPEN' && pr.headRefOid === sha) fresh.push(pr);
                 }
-                if (fresh.length === 0) continue; // closed or pushed to since
+                if (fresh.length === 0) return; // closed or pushed to since
                 const wants = fresh.map(desiredStatus);
                 const want = wants.find(w => w.state === 'failure') || wants[0];
                 const commit = fresh[0].commits.nodes[0]?.commit;
@@ -148,19 +170,26 @@ jobs:
                 if (current && current.state.toLowerCase() === want.state &&
                     current.description === want.description &&
                     (current.targetUrl || undefined) === want.target_url) {
-                  continue;
+                  return;
                 }
-                // GitHub limits how fast content can be created.
-                if (written > 0) await new Promise(resolve => setTimeout(resolve, 1000));
                 await github.rest.repos.createCommitStatus({ owner, repo, sha, context: CONTEXT, ...want });
-                written++;
                 core.info(`#${numbers.join(', #')}: ${want.state}, ${want.description}`);
+                // GitHub limits how fast content can be created.
+                await new Promise(resolve => setTimeout(resolve, 1000));
+                blockers = await listBlockers();
+              }
+            }
+
+            const failed = [];
+            for (const [sha, numbers] of bySha) {
+              if (eventPr && !numbers.includes(eventPr.number)) continue;
+              try {
+                await sync(sha, numbers);
               } catch (err) {
                 failed.push(...numbers);
                 core.warning(`Could not update #${numbers.join(', #')}: ${err.message || err}`);
               }
             }
-            core.info(`Checked ${prs.length} pull request(s), updated ${written}.`);
             if (failed.length > 0) {
               core.setFailed(`Could not update ${failed.map(n => `#${n}`).join(', ')}. The scheduled run retries.`);
             }

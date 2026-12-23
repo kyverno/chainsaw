@@ -152,8 +152,8 @@ jobs:
     steps:
       # An old run must not overrule a newer result. It can finish later when it
       # is re-run, or because GitHub doesn't guarantee the order of waiting
-      # runs. If the runs can't be listed, the job fails and leaves the issue
-      # alone: re-run it.
+      # runs. The job fails and leaves the issue alone if the runs can't be
+      # listed, or if the newer run didn't record its result.
       #
       # The latest-run-only input of the action below can't be used for this: it
       # also counts pull request runs, whose branch in a fork can be called
@@ -164,25 +164,34 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUNS: repos/${{ github.repository }}/actions/workflows/e2e.yaml/runs
         run: |
-          newest() {
+          api() {
             for delay in 5 15 0; do
-              gh api "$RUNS?branch=$GITHUB_REF_NAME&per_page=1&$1" \
-                --jq ".workflow_runs[] | select(.run_number > $GITHUB_RUN_NUMBER) | .html_url" && return
+              gh api "$@" && return
               sleep "$delay"
             done
             return 1
           }
+          newer=
           for event in push workflow_dispatch; do
             for conclusion in success failure; do
               # Runs are listed newest first, so one is enough.
-              url=$(newest "event=$event&status=$conclusion")
-              if [ -n "$url" ]; then
-                echo "::notice::A newer run has finished, so this one doesn't change the tracking issue: $url"
-                echo "url=$url" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
+              run=$(api "$RUNS?branch=$GITHUB_REF_NAME&event=$event&status=$conclusion&per_page=1" \
+                --jq ".workflow_runs[] | select(.run_number > $GITHUB_RUN_NUMBER) | \"\(.run_number) \(.id) \(.html_url)\"")
+              newer+="$run"$'\n'
             done
           done
+          read -r _ id url <<< "$(sort -rn <<< "$newer" | head -n1)"
+          if [ -z "$id" ]; then
+            exit 0
+          fi
+          recorded=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "sync-issue") | .conclusion')
+          if [ "$recorded" != success ]; then
+            echo "::error::A newer run has finished but didn't record its result. Re-run its sync-issue job: $url"
+            exit 1
+          fi
+          echo "::notice::A newer run has finished, so this one doesn't change the tracking issue: $url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Sync issue
         if: steps.newer.outputs.url == ''
         uses: kyverno/kyverno/.github/actions/workflow/failure-issue@21ec6df816e043bade0fc03aeacddd7b982eb427 # main
