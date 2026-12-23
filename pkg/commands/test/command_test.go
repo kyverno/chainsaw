@@ -58,6 +58,11 @@ func TestChainsawCommand(t *testing.T) {
 		},
 		wantErr: true,
 	}, {
+		name:    "with shard",
+		args:    []string{"--shard-count=2", "--shard-index=1"},
+		wantErr: false,
+		out:     filepath.Join(basePath, "with_shard.txt"),
+	}, {
 		name:    "shard index equal to shard count",
 		args:    []string{"--shard-count=2", "--shard-index=2"},
 		wantErr: true,
