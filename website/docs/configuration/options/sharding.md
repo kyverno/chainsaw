@@ -5,7 +5,7 @@ If for some reason you need to distribute tests execution across different shard
 
 `--shard-count` defines the total number of shards and `--shard-index` defines the current shard.
 
-The shard index starts at 0, so it must be between 0 and `--shard-count` minus 1. Chainsaw returns an error for any other value.
+The shard index starts at 0. When `--shard-count` is greater than 0, `--shard-index` must be between 0 and `--shard-count` minus 1, and Chainsaw returns an error for any other value. Chainsaw ignores `--shard-index` when `--shard-count` is 0 or omitted.
 
 Those flags are used to determine the chunk of tests that need to be executed.
 
