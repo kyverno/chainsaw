@@ -8,5 +8,9 @@
   "warning_days": 7,
   "backlog_days": 30,
   "milestone_prefix": "",
-  "labels_file": ".github/labels.yml"
+  "labels_file": ".github/labels.yml",
+  "infra_checks": {
+    "E2E Gate": "the E2E tests fail on the base branch, not because of this PR",
+    "Sync E2E Gate status": "CI infrastructure issue"
+  }
 }

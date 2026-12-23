@@ -1,0 +1,221 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+# Runs the E2E tests after merge, on main and release branches. When they fail,
+# the sync-issue job opens a tracking issue labelled e2e-failure, and the E2E
+# gate (e2e-gate.yaml) blocks the open pull requests to that branch. When they
+# pass again, the issue is closed and the pull requests are unblocked.
+#
+# On a pull request the jobs are skipped, which counts as passed for a required
+# check. They do run when the pull request has one of these labels:
+#
+# - run-e2e: test a risky change before merging it.
+# - e2e-gate-bypass: the pull request that fixes the branch. It gets through the
+#   gate, and has to pass the E2E tests itself.
+
+name: E2E
+
+permissions: {}
+
+on:
+  pull_request:
+    branches:
+      - main
+      - release-*
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - labeled
+      # The base branch can change. Title edits also run the tests again on a
+      # labelled pull request: skipping them would replace the real results.
+      - edited
+  push:
+    branches:
+      - main
+      - release-*
+  workflow_dispatch: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # After merge, let the running tests finish. Of the runs that wait, GitHub
+  # keeps only the newest, which tests all the merges before it.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # codegen-verify and golangci-lint already cover these
+  SKIP_CODEGEN: 'true'
+
+jobs:
+  e2e-tests:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
+      contains(github.event.pull_request.labels.*.name, 'e2e-gate-bypass')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Go
+        id: setup-go
+        uses: ./.github/actions/setup-go
+        with:
+          cache-name: e2e
+      - name: Create test cluster
+        run: |
+          set -e
+          make kind-cluster
+      # Retried once, so that a flaky test doesn't block every pull request.
+      - name: Run tests
+        run: |
+          make e2e-tests && exit 0
+          echo "::warning title=Flaky or failing E2E tests::make e2e-tests failed, retrying once. If the retry passes, a test is flaky: see the first failure in this log."
+          make e2e-tests
+      - name: Save Go cache
+        if: github.event_name == 'push' && steps.setup-go.outputs.cache-hit != 'true'
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ${{ steps.setup-go.outputs.cache-paths }}
+          key: ${{ steps.setup-go.outputs.cache-key }}
+
+  e2e-tests-no-cluster:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
+      contains(github.event.pull_request.labels.*.name, 'e2e-gate-bypass')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Go
+        id: setup-go
+        uses: ./.github/actions/setup-go
+        with:
+          cache-name: e2e
+      # Retried once, so that a flaky test doesn't block every pull request.
+      - name: Run tests
+        run: |
+          make e2e-tests-no-cluster && exit 0
+          echo "::warning title=Flaky or failing E2E tests::make e2e-tests-no-cluster failed, retrying once. If the retry passes, a test is flaky: see the first failure in this log."
+          make e2e-tests-no-cluster
+
+  e2e-test-ko:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
+      contains(github.event.pull_request.labels.*.name, 'e2e-gate-bypass')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Go
+        id: setup-go
+        uses: ./.github/actions/setup-go
+        with:
+          cache-name: e2e-ko
+      - name: Install ko
+        uses: ko-build/setup-ko@61b4d1d396f5b2e7d6bb6fefdce3dc38d1a13445 # v0.10
+      - name: Create test cluster
+        run: |
+          set -e
+          make kind-cluster
+      # Retried once, so that a flaky test doesn't block every pull request.
+      - name: Run tests
+        run: |
+          make e2e-tests-ko && exit 0
+          echo "::warning title=Flaky or failing E2E tests::make e2e-tests-ko failed, retrying once. If the retry passes, a test is flaky: see the first failure in this log."
+          make e2e-tests-ko
+      - name: Save Go cache
+        if: github.event_name == 'push' && steps.setup-go.outputs.cache-hit != 'true'
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ${{ steps.setup-go.outputs.cache-paths }}
+          key: ${{ steps.setup-go.outputs.cache-key }}
+
+  # A cancelled run says nothing about the tests, so it leaves the issue alone.
+  sync-issue:
+    if: >-
+      always() &&
+      !github.event.repository.fork &&
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release-')) &&
+      (contains(needs.*.result, 'failure') || !contains(needs.*.result, 'cancelled'))
+    needs:
+      - e2e-tests
+      - e2e-tests-no-cluster
+      - e2e-test-ko
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # actions: write lets the job read the failed jobs and start the gate
+      actions: write
+      issues: write
+    steps:
+      # An old run must not overrule a newer result. It can finish later when it
+      # is re-run, or because GitHub doesn't guarantee the order of waiting
+      # runs. The job fails and leaves the issue alone if the runs can't be
+      # listed, or if the newer run didn't record its result.
+      #
+      # The latest-run-only input of the action below can't be used for this: it
+      # also counts pull request runs, whose branch in a fork can be called
+      # main too.
+      - name: Look for a newer run
+        id: newer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: repos/${{ github.repository }}/actions/workflows/e2e.yaml/runs
+        run: |
+          api() {
+            for delay in 5 15 0; do
+              gh api "$@" && return
+              sleep "$delay"
+            done
+            return 1
+          }
+          newer=
+          for event in push workflow_dispatch; do
+            for conclusion in success failure; do
+              # Runs are listed newest first, so one is enough.
+              run=$(api "$RUNS?branch=$GITHUB_REF_NAME&event=$event&status=$conclusion&per_page=1" \
+                --jq ".workflow_runs[] | select(.run_number > $GITHUB_RUN_NUMBER) | \"\(.run_number) \(.id) \(.html_url)\"")
+              newer+="$run"$'\n'
+            done
+          done
+          read -r _ id url <<< "$(sort -rn <<< "$newer" | head -n1)"
+          if [ -z "$id" ]; then
+            exit 0
+          fi
+          recorded=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "sync-issue") | .conclusion')
+          if [ "$recorded" != success ]; then
+            echo "::error::A newer run has finished but didn't record its result. Re-run its sync-issue job: $url"
+            exit 1
+          fi
+          echo "::notice::A newer run has finished, so this one doesn't change the tracking issue: $url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Sync issue
+        if: steps.newer.outputs.url == ''
+        uses: kyverno/kyverno/.github/actions/workflow/failure-issue@21ec6df816e043bade0fc03aeacddd7b982eb427 # main
+        with:
+          conclusion: ${{ contains(needs.*.result, 'failure') && 'failure' || 'success' }}
+          needs: ${{ toJSON(needs) }}
+          labels: e2e-failure
+          note: |
+            ### Unblocking pull requests
+
+            While this issue is open, the **E2E Gate** status is red on every open pull request to `${{ github.ref_name }}`. To fix the branch:
+
+            1. Open a pull request with the fix and add the `e2e-gate-bypass` label. The E2E tests then run on it, and the gate lets it through.
+            2. Merge it. When the E2E workflow passes on `${{ github.ref_name }}`, this issue is closed and all pull requests turn green, without a push.
+
+            If the failure wasn't caused by a change here, re-run the failed jobs or [run the workflow](${{ github.server_url }}/${{ github.repository }}/actions/workflows/e2e.yaml) on `${{ github.ref_name }}`. Closing this issue by hand also opens the gate, until the next failing run.
+      # The issue is written with GITHUB_TOKEN, which doesn't trigger workflows
+      # on issue events, so start the gate explicitly.
+      - name: Update the E2E gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: gh workflow run e2e-gate.yaml --ref "$DEFAULT_BRANCH"
