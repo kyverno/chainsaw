@@ -264,12 +264,12 @@ func (r *runner) runStep(
 		Templating:          step.Template,
 		Timeouts:            step.Timeouts,
 	}
-	tc, setupErr := enginecontext.SetupContextAndBindings(tc, contextData, step.Bindings...)
-	if setupErr != nil {
-		stepFailed = true
+	tc, err := enginecontext.SetupContextAndBindings(tc, contextData, step.Bindings...)
+	if err != nil {
 		fail()
-		logging.Log(ctx, logging.Internal, logging.ErrorStatus, nil, color.BoldRed, logging.ErrSection(setupErr))
+		logging.Log(ctx, logging.Internal, logging.ErrorStatus, nil, color.BoldRed, logging.ErrSection(err))
 		r.onFail()
+		return true
 	}
 	cleaner := cleaner.New(tc.Timeouts().Cleanup, true, tc.DelayBeforeCleanup(), tc.DeletionPropagation())
 	cleanup(func() {
@@ -344,9 +344,6 @@ func (r *runner) runStep(
 				}
 			}
 		}()
-	}
-	if setupErr != nil {
-		return true
 	}
 	logging.Log(ctx, logging.Try, logging.BeginStatus, nil, color.BoldFgCyan)
 	defer func() {
