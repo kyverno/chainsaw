@@ -13,7 +13,7 @@ Prefer the Makefile targets. Run `make help` to list them.
 | Run unit tests (needs a cluster, see below) | `make tests` |
 | Run unit tests for one package | `go test ./pkg/mutate/... -count=1` |
 | Run e2e tests (needs a cluster) | `make e2e-tests` |
-| Run e2e tests that need no cluster | `make e2e-tests-no-cluster` |
+| Run e2e tests that create their own kind cluster (needs Docker and `kind`) | `make e2e-tests-no-cluster` |
 | Create a kind cluster | `make kind-cluster` |
 | Format | `make fmt` |
 | Vet | `make vet` |
@@ -74,6 +74,12 @@ Also do not edit `.release-notes/v*.md` for released versions.
 - Branch from `main` and open pull requests against `main`. Fill in the [pull request template](.github/PULL_REQUEST_TEMPLATE.md).
 
 ## Run e2e tests
+
+`make e2e-tests` runs against your current kubeconfig context and creates resources there. For example, the `list` example leaves ConfigMaps `cm-1` and `cm-2` in the `default` namespace. Run `kubectl config current-context` first, and use a throwaway cluster.
+
+Both e2e targets run the `dynamic-clusters` example. It creates a kind cluster named `dynamic` and deletes it during cleanup, even if creation failed because the cluster already existed. Delete or rename any existing kind cluster named `dynamic` before you run either target, or you lose it.
+
+`make e2e-tests-no-cluster` needs no existing cluster, but it needs Docker and a `kind` executable on your `PATH`. `make kind-cluster` installs `kind` in `.tools/`, which isn't on your `PATH`. Install `kind` separately, or run `export PATH="$PWD/.tools:$PATH"`.
 
 ```bash
 make kind-cluster          # once

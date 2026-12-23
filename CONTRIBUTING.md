@@ -1,6 +1,6 @@
 # Contributing
 
-Chainsaw follows the Kyverno contributor guidelines. Read the [Kyverno contributing guide](https://github.com/kyverno/kyverno/blob/main/CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) first.
+Chainsaw follows the Kyverno contributor guidelines. Read the [Kyverno contributing guide](https://github.com/kyverno/kyverno/blob/main/CONTRIBUTING.md) and the [Kyverno Code of Conduct](https://github.com/kyverno/community/blob/main/CODE_OF_CONDUCT.md) first.
 
 Chainsaw-specific information:
 
