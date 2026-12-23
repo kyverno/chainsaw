@@ -404,7 +404,7 @@ func Test_runner_Run_stepNames(t *testing.T) {
 	assert.NoError(t, flag.Set("test.testlogfile", ""))
 	assert.NoError(t, r.Run(context.TODO(), config.Spec.Namespace, tc, test))
 	got := map[int][]string{}
-	for _, test := range tc.Report.Tests {
+	for _, test := range tc.Tests {
 		for _, step := range test.Steps {
 			got[test.ScenarioId] = append(got[test.ScenarioId], step.Name)
 		}

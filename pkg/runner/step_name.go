@@ -25,6 +25,10 @@ func resolveStepName(ctx context.Context, tc enginecontext.TestContext, step v1a
 	if step.Compiler != nil {
 		tc = tc.WithDefaultCompiler(string(*step.Compiler))
 	}
+	// an unknown engine is not evaluated, the statement would be returned without its prefix
+	if expression := expressions.Parse(ctx, step.Name); expression != nil && expression.Engine != "" && tc.Compilers().Compiler(expression.Engine) == nil {
+		return step.Name
+	}
 	name, err := expressions.String(ctx, tc.Compilers(), step.Name, tc.Bindings())
 	if err != nil || name == "" {
 		return step.Name

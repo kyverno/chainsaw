@@ -54,6 +54,18 @@ func Test_resolveStepNames(t *testing.T) {
 		stepName: "(first) then (second)",
 		want:     "(first) then (second)",
 	}, {
+		name:     "unknown engine",
+		stepName: "(note;see docs)",
+		want:     "(note;see docs)",
+	}, {
+		name:     "escaped",
+		stepName: `\($version)\`,
+		want:     "($version)",
+	}, {
+		name:     "number converted to string",
+		stepName: "(join(' ', ['replicas', to_string($replicas)]))",
+		want:     "replicas 3",
+	}, {
 		name:     "unknown binding",
 		stepName: "($unknown)",
 		want:     "($unknown)",

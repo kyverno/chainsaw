@@ -45,8 +45,9 @@ spec:
 ```
 
 - The whole name must be an expression, `Create cluster version ($version)` is not evaluated.
-- Values and the bindings declared in the test and in the scenario are available. The bindings declared in the step and the outputs of previous steps are not.
-- The name is used as is when it doesn't evaluate to a non-empty string.
+- Values and the bindings declared in the test and in the scenario are available. The bindings declared in the step, the outputs of previous steps and `$step` are not.
+- Values that are not strings must be converted, for example `(join(' ', ['Create cluster version', to_string($version)]))`. An unquoted `3.9` in a values file is a number.
+- The name is used as is when it can't be evaluated to a non-empty string. If you see the expression in the logs, check for a typo or a missing `to_string`.
 
 ## Reference
 
