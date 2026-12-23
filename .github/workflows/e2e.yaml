@@ -150,25 +150,32 @@ jobs:
       actions: write
       issues: write
     steps:
-      # A re-run of an old run must not overrule a newer result. First attempts
-      # can't: the concurrency group runs them one at a time, in order. If the
-      # runs can't be listed, the job fails and leaves the issue alone.
+      # An old run must not overrule a newer result. It can finish later when it
+      # is re-run, or because GitHub doesn't guarantee the order of waiting
+      # runs. If the runs can't be listed, the job fails and leaves the issue
+      # alone: re-run it.
       #
       # The latest-run-only input of the action below can't be used for this: it
       # also counts pull request runs, whose branch in a fork can be called
       # main too.
       - name: Look for a newer run
         id: newer
-        if: github.run_attempt > 1
         env:
           GH_TOKEN: ${{ github.token }}
           RUNS: repos/${{ github.repository }}/actions/workflows/e2e.yaml/runs
         run: |
+          newest() {
+            for delay in 5 15 0; do
+              gh api "$RUNS?branch=$GITHUB_REF_NAME&per_page=1&$1" \
+                --jq ".workflow_runs[] | select(.run_number > $GITHUB_RUN_NUMBER) | .html_url" && return
+              sleep "$delay"
+            done
+            return 1
+          }
           for event in push workflow_dispatch; do
             for conclusion in success failure; do
               # Runs are listed newest first, so one is enough.
-              url=$(gh api "$RUNS?branch=$GITHUB_REF_NAME&event=$event&status=$conclusion&per_page=1" \
-                --jq ".workflow_runs[] | select(.run_number > $GITHUB_RUN_NUMBER) | .html_url")
+              url=$(newest "event=$event&status=$conclusion")
               if [ -n "$url" ]; then
                 echo "::notice::A newer run has finished, so this one doesn't change the tracking issue: $url"
                 echo "url=$url" >> "$GITHUB_OUTPUT"
