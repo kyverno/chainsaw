@@ -878,3 +878,38 @@ func TestRunner_CatchIsLocalToStep(t *testing.T) {
 	assert.Contains(t, logs, "failed-step-catch")
 	assert.NotContains(t, logs, "successful-step-catch")
 }
+
+func TestRunner_UnknownClusterStillRunsHandlers(t *testing.T) {
+	logger := &fakeLogger.Logger{}
+	ctx := logging.WithLogger(context.Background(), logger)
+	failed := false
+	fail := func() { failed = true }
+	registered := 0
+	cleanup := func(func()) { registered++ }
+	execTimeout := metav1.Duration{Duration: 5 * time.Second}
+	tc := enginecontext.EmptyContext(clock.RealClock{}).WithTimeouts(v1alpha1.Timeouts{Exec: &execTimeout})
+	cluster := "missing"
+	step := v1alpha1.TestStep{
+		TestStepSpec: v1alpha1.TestStepSpec{
+			Cluster: &cluster,
+			Try: []v1alpha1.Operation{{
+				Command: &v1alpha1.Command{Entrypoint: "/bin/sh", Args: []string{"-c", "echo try-ran"}},
+			}},
+			Catch: []v1alpha1.CatchFinally{{
+				Command: &v1alpha1.Command{Entrypoint: "/bin/sh", Args: []string{"-c", "echo catch-ran"}},
+			}},
+			Finally: []v1alpha1.CatchFinally{{
+				Command: &v1alpha1.Command{Entrypoint: "/bin/sh", Args: []string{"-c", "echo finally-ran"}},
+			}},
+		},
+	}
+	r := runner{}
+	assert.True(t, r.runStep(ctx, cleanup, fail, tc, step, &model.TestReport{}))
+	assert.True(t, failed)
+	assert.Equal(t, 1, registered)
+	logs := strings.Join(logger.Logs, "\n")
+	assert.Contains(t, logs, `cluster "missing" not found`)
+	assert.Contains(t, logs, "finally-ran")
+	assert.Contains(t, logs, "catch-ran")
+	assert.NotContains(t, logs, "try-ran")
+}
