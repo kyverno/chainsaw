@@ -1,6 +1,7 @@
 package clusters
 
 import (
+	"context"
 	"testing"
 
 	"github.com/kyverno/chainsaw/pkg/client"
@@ -176,6 +177,52 @@ func Test_registry_Build(t *testing.T) {
 			}
 		})
 	}
+}
+
+type testWarningHandler struct {
+	calls []map[string]any
+}
+
+func (t *testWarningHandler) HandleWarningHeader(code int, agent string, text string) {
+	t.HandleWarningHeaderWithContext(context.Background(), code, agent, text)
+}
+
+func (t *testWarningHandler) HandleWarningHeaderWithContext(_ context.Context, code int, agent string, text string) {
+	t.calls = append(t.calls, map[string]any{"code": code, "agent": agent, "text": text})
+}
+
+type legacyWarningHandler struct {
+	calls []map[string]any
+}
+
+func (l *legacyWarningHandler) HandleWarningHeader(code int, agent string, text string) {
+	l.calls = append(l.calls, map[string]any{"code": code, "agent": agent, "text": text})
+}
+
+func Test_defaultClientFactoryPreservesWarningHandler(t *testing.T) {
+	fallback := &testWarningHandler{}
+	source := &rest.Config{Host: "https://example.com", WarningHandlerWithContext: fallback}
+	cluster := NewClusterFromConfig(source)
+	config, _, err := defaultClientFactory(cluster)
+	assert.NoError(t, err)
+	assert.NotNil(t, config)
+	assert.NotSame(t, source, config)
+	assert.Same(t, fallback, source.WarningHandlerWithContext)
+	config.WarningHandlerWithContext.HandleWarningHeaderWithContext(context.Background(), 299, "agent", "text")
+	assert.Equal(t, []map[string]any{{"code": 299, "agent": "agent", "text": "text"}}, fallback.calls)
+}
+
+func Test_defaultClientFactoryPreservesLegacyWarningHandler(t *testing.T) {
+	legacy := &legacyWarningHandler{}
+	source := &rest.Config{Host: "https://example.com", WarningHandler: legacy}
+	cluster := NewClusterFromConfig(source)
+	config, _, err := defaultClientFactory(cluster)
+	assert.NoError(t, err)
+	assert.NotNil(t, config)
+	assert.NotSame(t, source, config)
+	assert.Same(t, legacy, source.WarningHandler)
+	config.WarningHandler.HandleWarningHeader(299, "agent", "text")
+	assert.Equal(t, []map[string]any{{"code": 299, "agent": "agent", "text": "text"}}, legacy.calls)
 }
 
 func Test_defaultClientFactory(t *testing.T) {
