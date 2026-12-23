@@ -95,6 +95,12 @@ func Command() *cobra.Command {
 			fprintfln := func(w io.Writer, format string, a ...any) {
 				fprintln(w, fmt.Sprintf(format, a...))
 			}
+			if options.shardCount < 0 {
+				return fmt.Errorf("invalid shard count %d, must be 0 or greater", options.shardCount)
+			}
+			if options.shardCount > 0 && (options.shardIndex < 0 || options.shardIndex >= options.shardCount) {
+				return fmt.Errorf("invalid shard index %d, must be between 0 and %d", options.shardIndex, options.shardCount-1)
+			}
 			fprintfln(stdOut, "Version: %s", version.Version())
 			var configuration v1alpha2.Configuration
 			// if no config file was provided, give a chance to the default config name
@@ -322,7 +328,7 @@ func Command() *cobra.Command {
 				return err
 			}
 			// TODO: we may want to find a sort key here ?
-			if options.shardCount > 0 && options.shardIndex < options.shardCount {
+			if options.shardCount > 0 {
 				shardLen := float64(len(tests)) / float64(options.shardCount)
 				shardStart := int(shardLen * float64(options.shardIndex))
 				shardEnd := int(shardLen * float64(options.shardIndex+1))

@@ -57,6 +57,22 @@ func TestChainsawCommand(t *testing.T) {
 		},
 		wantErr: true,
 	}, {
+		name:    "shard index equal to shard count",
+		args:    []string{"--shard-count=2", "--shard-index=2"},
+		wantErr: true,
+	}, {
+		name:    "shard index greater than shard count",
+		args:    []string{"--shard-count=2", "--shard-index=5"},
+		wantErr: true,
+	}, {
+		name:    "negative shard index",
+		args:    []string{"--shard-count=2", "--shard-index=-1"},
+		wantErr: true,
+	}, {
+		name:    "negative shard count",
+		args:    []string{"--shard-count=-1"},
+		wantErr: true,
+	}, {
 		name: "test dirs specified",
 		args: []string{
 			"--test-dir",
