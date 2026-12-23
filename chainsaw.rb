@@ -5,20 +5,20 @@
 class Chainsaw < Formula
   desc "Declarative Kubernetes end-to-end testing."
   homepage "https://kyverno.github.io/chainsaw"
-  version "0.2.15"
+  version "0.2.16-beta.1"
 
   on_macos do
     if Hardware::CPU.intel?
-      url "https://github.com/kyverno/chainsaw/releases/download/v0.2.15/chainsaw_darwin_amd64.tar.gz"
-      sha256 "ddb56002ff8c6265f55ec40c82eb0ef0dddec5127dd12d4fc5e7953453481f4b"
+      url "https://github.com/kyverno/chainsaw/releases/download/v0.2.16-beta.1/chainsaw_darwin_amd64.tar.gz"
+      sha256 "7c47a4278bdba9f26d2f1d5fbcd0324d9ab7dc98916fe28291902851f79aeebf"
 
       define_method(:install) do
         bin.install "chainsaw"
       end
     end
     if Hardware::CPU.arm?
-      url "https://github.com/kyverno/chainsaw/releases/download/v0.2.15/chainsaw_darwin_arm64.tar.gz"
-      sha256 "502bef17dd822217e82590e9ccf01c1e26a56b3fa34a835789b9af73e82a169a"
+      url "https://github.com/kyverno/chainsaw/releases/download/v0.2.16-beta.1/chainsaw_darwin_arm64.tar.gz"
+      sha256 "3abf4cf1c227c95b8a58264a6ca9a9e87475953a85ef8fc5710af882ae2c1e2a"
 
       define_method(:install) do
         bin.install "chainsaw"
@@ -28,15 +28,15 @@ class Chainsaw < Formula
 
   on_linux do
     if Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
-      url "https://github.com/kyverno/chainsaw/releases/download/v0.2.15/chainsaw_linux_amd64.tar.gz"
-      sha256 "295d226c89f126c0a97775d364be149f47a810c8a3f9829ee410583d0c1abe3c"
+      url "https://github.com/kyverno/chainsaw/releases/download/v0.2.16-beta.1/chainsaw_linux_amd64.tar.gz"
+      sha256 "be5df9ebf5749e1b77c267d8a9740bb9cd8abe431cf9848f912357d979c1931d"
       define_method(:install) do
         bin.install "chainsaw"
       end
     end
     if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?
-      url "https://github.com/kyverno/chainsaw/releases/download/v0.2.15/chainsaw_linux_arm64.tar.gz"
-      sha256 "fecf5f3ea74d11da2cd5d95a4c016d5d2543cbc4844ce21adf5e727e7ffd9e44"
+      url "https://github.com/kyverno/chainsaw/releases/download/v0.2.16-beta.1/chainsaw_linux_arm64.tar.gz"
+      sha256 "9825491012347d1a3f126b4008512126aae67b71b640879b3a6e2252ce04631e"
       define_method(:install) do
         bin.install "chainsaw"
       end
