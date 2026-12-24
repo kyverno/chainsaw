@@ -232,7 +232,8 @@ func Test_runE(t *testing.T) {
 			"+data: {}\n" +
 			" kind: ConfigMap\n" +
 			" metadata:\n" +
-			"   name: quick-start\n",
+			"   name: quick-start\n" +
+			"; context deadline exceeded",
 		wantErr: true,
 	}, {
 		name: "Failure case - Non-exist file input",
