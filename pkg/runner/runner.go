@@ -183,8 +183,15 @@ func (r *runner) run(ctx context.Context, m mainstart, nsOptions v1alpha2.Namesp
 							r.onFail()
 							return
 						}
+						// evaluate step names, now that bindings are available
+						steps := resolveStepNames(ctx, tc, test.Test.Spec.Steps...)
+						size := len("@chainsaw")
+						for i, step := range steps {
+							size = max(size, len(names.Step(step, i)))
+						}
+						ctx = logging.WithLogger(ctx, logging.NewLogger(test.Test.Name, scenarioName, fmt.Sprintf("%-*s", size, "@chainsaw")))
 						// loop through steps
-						for i, step := range test.Test.Spec.Steps {
+						for i, step := range steps {
 							ctx := logging.WithLogger(ctx, logging.NewLogger(test.Test.Name, scenarioName, fmt.Sprintf("%-*s", size, names.Step(step, i))))
 							info := StepInfo{
 								Id: i + 1,

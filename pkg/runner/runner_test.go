@@ -361,6 +361,60 @@ func Test_runner_Run(t *testing.T) {
 	}
 }
 
+func Test_runner_Run_stepNames(t *testing.T) {
+	config, err := config.DefaultConfiguration()
+	assert.NoError(t, err)
+	tc, err := enginecontext.InitContext(config.Spec, nil, map[string]any{"version": "3.8.0"})
+	assert.NoError(t, err)
+	test := discovery.Test{
+		Test: &model.Test{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "test",
+			},
+			Spec: v1alpha1.TestSpec{
+				Bindings: []v1alpha1.Binding{{
+					Name:  "version",
+					Value: v1alpha1.NewProjection("($values.version)"),
+				}},
+				Scenarios: []v1alpha1.Scenario{{
+					Bindings: []v1alpha1.Binding{{
+						Name:  "mode",
+						Value: v1alpha1.NewProjection("tls"),
+					}},
+				}, {
+					Bindings: []v1alpha1.Binding{{
+						Name:  "mode",
+						Value: v1alpha1.NewProjection("plain"),
+					}},
+				}},
+				Steps: []v1alpha1.TestStep{{
+					Name: "(join(' ', ['create cluster', $version, $mode]))",
+				}, {
+					TestStepSpec: v1alpha1.TestStepSpec{},
+				}},
+			},
+		},
+	}
+	r := &runner{
+		clock: clock.RealClock{},
+		deps:  &internal.TestDeps{Test: true},
+	}
+	// to allow unit tests to work
+	assert.NoError(t, flags.SetupFlags(config.Spec))
+	assert.NoError(t, flag.Set("test.testlogfile", ""))
+	assert.NoError(t, r.Run(context.TODO(), config.Spec.Namespace, tc, test))
+	got := map[int][]string{}
+	for _, test := range tc.Tests {
+		for _, step := range test.Steps {
+			got[test.ScenarioId] = append(got[test.ScenarioId], step.Name)
+		}
+	}
+	assert.Equal(t, map[int][]string{
+		1: {"create cluster 3.8.0 tls", "step 2"},
+		2: {"create cluster 3.8.0 plain", "step 2"},
+	}, got)
+}
+
 type _mainStart struct {
 	code int
 }

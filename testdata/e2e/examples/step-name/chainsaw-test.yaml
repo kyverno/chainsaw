@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=../../../../.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: step-name
+spec:
+  bindings:
+  - name: version
+    value: 3.8.0
+  scenarios:
+  - bindings:
+    - name: listener
+      value: tls
+  - bindings:
+    - name: listener
+      value: plain
+  steps:
+  - name: (join(' ', ['create cluster', $version, $listener]))
+    try:
+    - script:
+        env:
+        - name: VERSION
+          value: ($version)
+        content: echo $VERSION
+        check:
+          ($error): ~
+          (trim_space($stdout)): 3.8.0
