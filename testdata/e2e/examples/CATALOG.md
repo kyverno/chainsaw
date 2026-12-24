@@ -34,6 +34,7 @@
 - [scenarios-bindings](scenarios/README.md)
 - [script-env](script-env/README.md)
 - [sleep](sleep/README.md)
+- [step-name](step-name/README.md)
 - [quick-start](step-template/README.md)
 - [step-template-bindings](step-template-bindings/README.md)
 - [template](template/README.md)
