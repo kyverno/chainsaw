@@ -6,8 +6,14 @@ Cleanup options contain the configuration used by Chainsaw for cleaning up resou
 
 | Element | Default | Description |
 |---|---|---|
-| `skipDelete` | `false` | If set, do not delete the resources after running a test. |
+| `skipDelete` | `false` | If set, do not delete the resources and do not run step cleanup statements after running a test. |
 | `delayBeforeCleanup` | | DelayBeforeCleanup adds a delay between the time a test ends and the time cleanup starts. |
+
+### Skip delete
+
+When `skipDelete` is set, Chainsaw keeps the resources it created and doesn't execute the [cleanup](../../step/cleanup.md) statements of the test steps.
+
+It can be overridden at the test or step level.
 
 ### Delay before cleanup
 

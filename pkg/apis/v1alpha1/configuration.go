@@ -28,7 +28,7 @@ type ConfigurationSpec struct {
 	// +kubebuilder:default:={}
 	Timeouts DefaultTimeouts `json:"timeouts"`
 
-	// If set, do not delete the resources after running the tests (implies SkipClusterDelete).
+	// If set, do not delete the resources and do not run step cleanup statements after running the tests (implies SkipClusterDelete).
 	// +optional
 	SkipDelete bool `json:"skipDelete,omitempty"`
 
