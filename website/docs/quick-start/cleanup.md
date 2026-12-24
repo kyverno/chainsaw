@@ -99,6 +99,8 @@ Both automatic and manual cleanup are skipped:
 chainsaw test --skip-delete
 ```
 
+A test or a step can still run its cleanup by setting `skipDelete: false`, see [always run a cleanup](../step/cleanup.md#always-run-a-cleanup).
+
 ## Next step
 
 At this point, we covered the main Chainsaw features.

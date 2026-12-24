@@ -8,7 +8,6 @@ A `cleanup` statement is similar to a [finally](./finally.md) statement but will
 !!! warning
     A `cleanup` statement is not executed when `skipDelete` is enabled, either globally (with the `--skip-delete` flag or in the [configuration](../configuration/options/cleanup.md)), or for the test or the step. See [always run a cleanup](#always-run-a-cleanup).
 
-
 ## Operations
 
 A `cleanup` statement supports only the following [operations](../operations/index.md):
