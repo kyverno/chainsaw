@@ -214,24 +214,16 @@ func Command() *cobra.Command {
 			}
 			if flagutils.IsSet(flags, "cluster") {
 				for _, cluster := range options.clusters {
-					parts1 := strings.Split(cluster, "=")
-					if len(parts1) != 2 {
+					name, value, ok := strings.Cut(cluster, "=")
+					if !ok {
 						return fmt.Errorf("failed to decode cluster argument %s", cluster)
 					}
-					name := parts1[0]
-					parts2 := strings.Split(parts1[1], ":")
-					var c v1alpha1.Cluster
-					if len(parts2) == 1 {
-						c = v1alpha1.Cluster{
-							Kubeconfig: parts2[0],
-						}
-					} else if len(parts2) == 2 {
-						c = v1alpha1.Cluster{
-							Kubeconfig: parts2[0],
-							Context:    parts2[1],
-						}
-					} else {
-						return fmt.Errorf("failed to decode cluster argument %s", cluster)
+					// split on the first colon only: context names can contain
+					// colons, like the ARNs EKS uses by default
+					kubeconfig, kubeContext, _ := strings.Cut(value, ":")
+					c := v1alpha1.Cluster{
+						Kubeconfig: kubeconfig,
+						Context:    kubeContext,
 					}
 					if configuration.Spec.Clusters == nil {
 						configuration.Spec.Clusters = map[string]v1alpha1.Cluster{}

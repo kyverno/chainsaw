@@ -50,6 +50,21 @@ func TestChainsawCommand(t *testing.T) {
 		wantErr: false,
 		out:     filepath.Join(basePath, "with_repeat_count.txt"),
 	}, {
+		name: "with cluster context containing colons",
+		args: []string{
+			"--cluster",
+			"eks=kubeconfig.yaml:arn:aws:eks:us-east-1:123456789012:cluster/demo",
+		},
+		wantErr: false,
+		out:     filepath.Join(basePath, "with_cluster.txt"),
+	}, {
+		name: "invalid cluster",
+		args: []string{
+			"--cluster",
+			"kubeconfig.yaml",
+		},
+		wantErr: true,
+	}, {
 		name: "invalid timeout",
 		args: []string{
 			"--timeout",
