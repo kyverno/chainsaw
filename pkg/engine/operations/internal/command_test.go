@@ -1,0 +1,108 @@
+package internal
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/kyverno/chainsaw/pkg/apis"
+	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+func TestRunCommandPolling(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", `
+		echo attempt >> attempts
+		if [ -e flag ]; then
+			echo "$STATUS"
+		else
+			touch flag
+			echo pending
+		fi`)
+	cmd.Dir = t.TempDir()
+	cmd.Env = append(os.Environ(), "STATUS=ready")
+	options := CommandOptions{
+		ActionCheck: v1alpha1.ActionCheck{
+			Check:        new(v1alpha1.NewCheck(map[string]any{"(trim_space($stdout))": "ready"})),
+			PollInterval: &metav1.Duration{Duration: time.Millisecond},
+		},
+		Outputs: []v1alpha1.Output{{
+			Binding: v1alpha1.Binding{Name: "status", Value: v1alpha1.NewProjection("(trim_space($stdout))")},
+		}},
+	}
+
+	out, err := RunCommand(ctx, apis.DefaultCompilers, apis.NewBindings(), cmd, options)
+	require.NoError(t, err)
+	assert.Equal(t, "ready", out["status"])
+	attempts, err := os.ReadFile(filepath.Join(cmd.Dir, "attempts"))
+	require.NoError(t, err)
+	assert.Equal(t, "attempt\nattempt\n", string(attempts))
+}
+
+func TestRunCommandStops(t *testing.T) {
+	check := new(v1alpha1.NewCheck(map[string]any{"($stdout)": "ready"}))
+	interval := &metav1.Duration{Duration: time.Millisecond}
+	tests := []struct {
+		name     string
+		options  v1alpha1.ActionCheck
+		wantErr  string
+		wantRuns string
+	}{
+		{"no polling by default", v1alpha1.ActionCheck{Check: check}, "Expected value", "x"},
+		{"execution error", v1alpha1.ActionCheck{Check: check, PollInterval: interval}, "exit status 1", "x"},
+		{"missing check", v1alpha1.ActionCheck{PollInterval: interval}, "requires a check", ""},
+		{"zero interval", v1alpha1.ActionCheck{Check: check, PollInterval: &metav1.Duration{}}, "positive", ""},
+		{"negative interval", v1alpha1.ActionCheck{Check: check, PollInterval: &metav1.Duration{Duration: -time.Second}}, "positive", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, "sh", "-c", "printf x >> attempts; exit 1")
+			cmd.Dir = t.TempDir()
+			_, err := RunCommand(ctx, apis.DefaultCompilers, apis.NewBindings(), cmd, CommandOptions{ActionCheck: tt.options})
+			require.ErrorContains(t, err, tt.wantErr)
+			attempts, err := os.ReadFile(filepath.Join(cmd.Dir, "attempts"))
+			if tt.wantRuns == "" {
+				assert.ErrorIs(t, err, os.ErrNotExist)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tt.wantRuns, string(attempts))
+			}
+		})
+	}
+}
+
+func TestRunCommandPollingTimeout(t *testing.T) {
+	for _, skip := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
+		cmd := exec.CommandContext(ctx, "sh", "-c", "echo pending; echo retrying >&2")
+		options := CommandOptions{
+			ActionCheck: v1alpha1.ActionCheck{
+				Check:        new(v1alpha1.NewCheck(map[string]any{"(trim_space($stdout))": "ready"})),
+				PollInterval: &metav1.Duration{Duration: time.Minute},
+			},
+			SkipLogOutput: skip,
+		}
+		out, err := RunCommand(ctx, apis.DefaultCompilers, apis.NewBindings(), cmd, options)
+		cancel()
+		assert.Nil(t, out)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.ErrorContains(t, err, "last check failed")
+		if skip {
+			assert.NotContains(t, err.Error(), "pending")
+			assert.NotContains(t, err.Error(), "retrying")
+		} else {
+			assert.ErrorContains(t, err, "Expected value")
+			assert.ErrorContains(t, err, "STDOUT\npending")
+			assert.ErrorContains(t, err, "STDERR\nretrying")
+		}
+	}
+}

@@ -84,6 +84,7 @@ auto_generated: true
 | Field | Type | Required | Inline | Description |
 |---|---|---|---|---|
 | `check` | `policy/v1alpha1.AssertionTree` |  |  | <p>Check is an assertion tree to validate the operation outcome.</p> |
+| `pollInterval` | [`meta/v1.Duration`](https://pkg.go.dev/k8s.io/apimachinery/pkg/apis/meta/v1#Duration) |  |  | <p>PollInterval reruns the command or script until the check passes or the operation times out. Requires a check and a positive duration. Execution errors are not retried.</p> |
 
 ## ActionCheckRef     {#chainsaw-kyverno-io-v1alpha1-ActionCheckRef}
 

@@ -206,6 +206,11 @@ spec:
                             - value
                             type: object
                           type: array
+                        pollInterval:
+                          description: |-
+                            PollInterval reruns the command or script until the check passes or the operation times out.
+                            Requires a check and a positive duration. Execution errors are not retried.
+                          type: string
                         skipCommandOutput:
                           description: SkipCommandOutput removes the command from
                             the output logs.
@@ -708,6 +713,11 @@ spec:
                             - value
                             type: object
                           type: array
+                        pollInterval:
+                          description: |-
+                            PollInterval reruns the command or script until the check passes or the operation times out.
+                            Requires a check and a positive duration. Execution errors are not retried.
+                          type: string
                         shell:
                           description: Shell defines the host shell (run with "...
                             $shellArgs $content").
@@ -994,6 +1004,11 @@ spec:
                             - value
                             type: object
                           type: array
+                        pollInterval:
+                          description: |-
+                            PollInterval reruns the command or script until the check passes or the operation times out.
+                            Requires a check and a positive duration. Execution errors are not retried.
+                          type: string
                         skipCommandOutput:
                           description: SkipCommandOutput removes the command from
                             the output logs.
@@ -1496,6 +1511,11 @@ spec:
                             - value
                             type: object
                           type: array
+                        pollInterval:
+                          description: |-
+                            PollInterval reruns the command or script until the check passes or the operation times out.
+                            Requires a check and a positive duration. Execution errors are not retried.
+                          type: string
                         shell:
                           description: Shell defines the host shell (run with "...
                             $shellArgs $content").
@@ -1782,6 +1802,11 @@ spec:
                             - value
                             type: object
                           type: array
+                        pollInterval:
+                          description: |-
+                            PollInterval reruns the command or script until the check passes or the operation times out.
+                            Requires a check and a positive duration. Execution errors are not retried.
+                          type: string
                         skipCommandOutput:
                           description: SkipCommandOutput removes the command from
                             the output logs.
@@ -2284,6 +2309,11 @@ spec:
                             - value
                             type: object
                           type: array
+                        pollInterval:
+                          description: |-
+                            PollInterval reruns the command or script until the check passes or the operation times out.
+                            Requires a check and a positive duration. Execution errors are not retried.
+                          type: string
                         shell:
                           description: Shell defines the host shell (run with "...
                             $shellArgs $content").
@@ -2780,6 +2810,11 @@ spec:
                             - value
                             type: object
                           type: array
+                        pollInterval:
+                          description: |-
+                            PollInterval reruns the command or script until the check passes or the operation times out.
+                            Requires a check and a positive duration. Execution errors are not retried.
+                          type: string
                         skipCommandOutput:
                           description: SkipCommandOutput removes the command from
                             the output logs.
@@ -3701,6 +3736,11 @@ spec:
                             - value
                             type: object
                           type: array
+                        pollInterval:
+                          description: |-
+                            PollInterval reruns the command or script until the check passes or the operation times out.
+                            Requires a check and a positive duration. Execution errors are not retried.
+                          type: string
                         shell:
                           description: Shell defines the host shell (run with "...
                             $shellArgs $content").

@@ -79,6 +79,8 @@ spec:
 
 ### Operation check
 
+To repeat a command until its check passes, set [`pollInterval`](../general/checks.md#polling-a-command-or-script).
+
 ```yaml
 apiVersion: chainsaw.kyverno.io/v1alpha1
 kind: Test

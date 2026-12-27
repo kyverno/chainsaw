@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=../../../../.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: command-script-polling
+spec:
+  description: Each operation reads the current state and writes the value its next attempt should see.
+  steps:
+  - name: poll-until-ready
+    description: Verify that only the successful attempt supplies outputs.
+    try:
+    - script:
+        content: mktemp
+        outputs:
+        - name: state
+          value: (trim_space($stdout))
+    - command:
+        entrypoint: sh
+        args:
+        - -c
+        - cat "$STATE" && echo ready > "$STATE"
+        env:
+        - name: STATE
+          value: ($state)
+        pollInterval: 100ms
+        check:
+          (trim_space($stdout)): ready
+    - script:
+        content: cat "$STATE" && echo done > "$STATE"
+        env:
+        - name: STATE
+          value: ($state)
+        pollInterval: 100ms
+        check:
+          (trim_space($stdout)): done
+        outputs:
+        - name: result
+          value: (trim_space($stdout))
+    - assert:
+        resource:
+          ($result): done
+    finally:
+    - command:
+        entrypoint: rm
+        args:
+        - -f
+        - $STATE
+        env:
+        - name: STATE
+          value: ($state)
