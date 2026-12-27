@@ -84,6 +84,7 @@ spec:
         # API server should return warning about deprecated version
         expect:
           - check:
+              ($error): ~
               ( $warnings | length(@) ): 1
               ( $warnings[0].text | contains(@, 'CronTab is deprecated') ): true
 
@@ -101,6 +102,7 @@ spec:
         # no warnings expected
         expect:
           - check:
+              ($error): ~
               ( $warnings[] | length(@) ): 0
 
   - try:
@@ -117,6 +119,7 @@ spec:
         # API server should return warning about deprecated version
         expect:
           - check:
+              ($error): ~
               ( $warnings[] | length(@) ): 1
               ( $warnings[0].text | contains(@, 'CronTab is deprecated') ): true
 
@@ -134,6 +137,7 @@ spec:
         # no warnings expected
         expect:
           - check:
+              ($error): ~
               ( $warnings[] | length(@) ): 0
 
   - try:
@@ -150,6 +154,7 @@ spec:
         # API server should return warning about deprecated version
         expect:
           - check:
+              ($error): ~
               ( $warnings[] | length(@) ): 1
               ( $warnings[0].text | contains(@, 'CronTab is deprecated') ): true
 
@@ -167,6 +172,7 @@ spec:
         # no warnings expected
         expect:
           - check:
+              ($error): ~
               ( $warnings[] | length(@) ): 0
 
   - try:
@@ -182,6 +188,7 @@ spec:
         # API server should return warning about deprecated version
         expect:
           - check:
+              ($error): ~
               ( $warnings[] | length(@) ): 1
               ( $warnings[0].text | contains(@, 'CronTab is deprecated') ): true
 
@@ -198,6 +205,7 @@ spec:
         # no warnings expected
         expect:
           - check:
+              ($error): ~
               ( $warnings[] | length(@) ): 0
 
   - try:
@@ -210,6 +218,7 @@ spec:
         # API server should return warning about deprecated version
         expect:
           - check:
+              ($error): ~
               ( $warnings[] | length(@) ): 1
               ( $warnings[0].text | contains(@, 'CronTab is deprecated') ): true
 
@@ -223,4 +232,5 @@ spec:
         # no warnings expected
         expect:
           - check:
+              ($error): ~
               ( $warnings[] | length(@) ): 0

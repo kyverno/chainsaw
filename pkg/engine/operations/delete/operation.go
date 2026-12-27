@@ -101,15 +101,15 @@ func (o *operation) getResourcesToDelete(ctx context.Context, obj unstructured.U
 func (o *operation) deleteResources(ctx context.Context, bindings apis.Bindings, resources ...unstructured.Unstructured) error {
 	var errs []error
 	var deleted []unstructured.Unstructured
-	ctx = operations.ResetWarnings(ctx)
 	for _, resource := range resources {
-		err := o.deleteResource(ctx, resource)
+		rctx := operations.ResetWarnings(ctx)
+		err := o.deleteResource(rctx, resource)
 		// if the resource was successfully deleted, record it to track actual deletion
 		if err == nil {
 			deleted = append(deleted, resource)
 		}
 		// check if the result was the expected one
-		if err := o.handleCheck(ctx, bindings, resource, err); err != nil {
+		if err := o.handleCheck(rctx, bindings, resource, err); err != nil {
 			errs = append(errs, err)
 		}
 	}
