@@ -15,6 +15,18 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+func TestRunCommandWithoutCheck(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "printf", "ready")
+	options := CommandOptions{
+		Outputs: []v1alpha1.Output{{
+			Binding: v1alpha1.Binding{Name: "status", Value: v1alpha1.NewProjection("($stdout)")},
+		}},
+	}
+	out, err := RunCommand(t.Context(), apis.DefaultCompilers, apis.NewBindings(), cmd, options)
+	require.NoError(t, err)
+	assert.Equal(t, "ready", out["status"])
+}
+
 func TestRunCommandPolling(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -80,6 +92,24 @@ func TestRunCommandStops(t *testing.T) {
 	}
 }
 
+func TestRunCommandInvalidCheckStopsPolling(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", "printf x >> attempts")
+	cmd.Dir = t.TempDir()
+	options := CommandOptions{
+		ActionCheck: v1alpha1.ActionCheck{
+			Check:        new(v1alpha1.NewCheck(map[string]any{"(unknown_fn($stdout))": true})),
+			PollInterval: &metav1.Duration{Duration: time.Millisecond},
+		},
+	}
+	_, err := RunCommand(ctx, apis.DefaultCompilers, apis.NewBindings(), cmd, options)
+	require.ErrorContains(t, err, "unknown function")
+	attempts, err := os.ReadFile(filepath.Join(cmd.Dir, "attempts"))
+	require.NoError(t, err)
+	assert.Equal(t, "x", string(attempts))
+}
+
 func TestRunCommandPollingTimeout(t *testing.T) {
 	for _, skip := range []bool{false, true} {
 		ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
@@ -105,4 +135,46 @@ func TestRunCommandPollingTimeout(t *testing.T) {
 			assert.ErrorContains(t, err, "STDERR\nretrying")
 		}
 	}
+}
+
+func TestRunCommandPollingInterrupted(t *testing.T) {
+	dir := t.TempDir()
+	run := func(t *testing.T, script string) error {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "sh", "-c", script)
+		cmd.Dir = dir
+		options := CommandOptions{
+			ActionCheck: v1alpha1.ActionCheck{
+				Check:        new(v1alpha1.NewCheck(map[string]any{"(trim_space($stdout))": "ready"})),
+				PollInterval: &metav1.Duration{Duration: time.Millisecond},
+			},
+		}
+		_, err := RunCommand(ctx, apis.DefaultCompilers, apis.NewBindings(), cmd, options)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		return err
+	}
+
+	t.Run("first attempt", func(t *testing.T) {
+		err := run(t, "echo partial; exec sleep 10")
+		assert.ErrorContains(t, err, "STDOUT\npartial")
+		assert.NotContains(t, err.Error(), "last check failed")
+	})
+	t.Run("retry", func(t *testing.T) {
+		err := run(t, `
+			if [ -e flag ]; then
+				touch retry-started
+				echo partial
+				exec sleep 10
+			fi
+			touch flag
+			echo pending
+			echo retrying >&2`)
+		require.FileExists(t, filepath.Join(dir, "retry-started"))
+		assert.ErrorContains(t, err, "last check failed")
+		assert.ErrorContains(t, err, "STDOUT\npending")
+		assert.ErrorContains(t, err, "STDERR\nretrying")
+		assert.NotContains(t, err.Error(), "partial")
+	})
 }
