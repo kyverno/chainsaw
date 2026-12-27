@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"time"
 
 	"github.com/kyverno/chainsaw/pkg/apis"
 	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
@@ -45,7 +44,7 @@ func RunCommand(
 		}
 	}
 
-	var output *CommandOutput
+	var output, lastFailed *CommandOutput
 	var result apis.Bindings
 	var lastCheck error
 	attempt := func(ctx context.Context) (bool, error) {
@@ -55,22 +54,11 @@ func RunCommand(
 			next.Env, next.Dir = cmd.Env, cmd.Dir
 			cmd = next
 		}
-		if poll != nil {
-			// A child of a cancelled shell can keep the output pipes open.
-			cmd.WaitDelay = time.Second
-		}
-		current := &CommandOutput{}
-		cmd.Stdout = &current.Stdout
-		cmd.Stderr = &current.Stderr
-		runErr := cmd.Run()
+		output = &CommandOutput{}
+		runErr := output.run(ctx, cmd, poll != nil)
 		if poll != nil && ctx.Err() != nil {
-			// Preserve the last completed check and its output if a retry was interrupted.
-			if output == nil {
-				output = current
-			}
 			return false, ctx.Err()
 		}
-		output = current
 		if runErr != nil && (poll != nil || !hasCheck) {
 			return false, runErr
 		}
@@ -85,8 +73,11 @@ func RunCommand(
 		if poll == nil {
 			return true, errs.ToAggregate()
 		}
-		lastCheck = errs.ToAggregate()
-		return lastCheck == nil, nil
+		if len(errs) == 0 {
+			return true, ctx.Err()
+		}
+		lastFailed, lastCheck = output, errs.ToAggregate()
+		return false, nil
 	}
 
 	var err error
@@ -94,19 +85,27 @@ func RunCommand(
 		_, err = attempt(ctx)
 	} else {
 		err = wait.PollUntilContextCancel(ctx, poll.Duration, true, attempt)
-		if errors.Is(err, context.DeadlineExceeded) {
+	}
+	var out outputs.Outputs
+	if err == nil {
+		out, err = outputs.Process(ctx, compilers, result, nil, options.Outputs...)
+	}
+	// Check and output expressions can finish after the polling deadline.
+	if poll != nil && ctx.Err() != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			if lastFailed != nil {
+				output = lastFailed
+			}
 			return nil, options.timeoutError(output, lastCheck)
 		}
+		return nil, ctx.Err()
 	}
 	if !options.SkipLogOutput {
 		if sections := output.Sections(); len(sections) != 0 {
 			logging.Log(ctx, options.Operation, logging.LogStatus, nil, color.BoldFgCyan, sections...)
 		}
 	}
-	if err != nil {
-		return nil, err
-	}
-	return outputs.Process(ctx, compilers, result, nil, options.Outputs...)
+	return out, err
 }
 
 func (o CommandOptions) timeoutError(output *CommandOutput, lastCheck error) error {

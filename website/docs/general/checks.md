@@ -42,6 +42,7 @@ spec:
 #### Polling a command or script
 
 By default, `command` and `script` run once. Set `pollInterval` to a positive duration to run the operation again when its `check` fails. Only use this for operations that are safe to repeat.
+Keep work in the foreground or wait for any background processes before exiting. Chainsaw stops the command or shell on timeout, but its child processes may continue running during cleanup.
 
 For example, a service might respond with `{"ready": false}` while it starts. This command checks immediately and then every two seconds for up to a minute.
 
@@ -57,7 +58,8 @@ For example, a service might respond with `{"ready": false}` while it starts. Th
 
 The operation's `timeout` covers all attempts, including the time spent waiting. If omitted, the configured `exec` timeout applies.
 An execution error, such as a nonzero exit code, stops polling immediately. Only the successful attempt supplies `outputs`.
-On timeout, Chainsaw reports the last failed check and its stdout and stderr. Set `skipLogOutput: true` to suppress the output and any check details that could reveal it.
+On timeout, Chainsaw reports the last failed check and its stdout and stderr when available. If the first attempt times out before the check runs, the report can include partial output.
+Set `skipLogOutput: true` to suppress the output and any check details that could reveal it.
 
 ### Expect
 
