@@ -48,8 +48,10 @@ Chainsaw provides built-in bindings listed below.
 |---|---|---|
 | `@` | The state of the resource (if any) at the end of the operation | `any` |
 | `$error` | The error message (if any) at the end of the operation | `string` |
+| `$warnings` | List of warnings returned by the Kubernetes API server for the operation | `[]{code: int, agent: string, text: string}` |
 | `$stdout` | The content of the standard console output (if any) at the end of the operation | `string` |
 | `$stderr` | The content of the standard console error output (if any) at the end of the operation | `string` |
 
 !!! note
     - `$stdout` and `$stderr` are only available in `script` and `command` operations
+    - `$warnings` is only available in `apply`, `create`, `patch`, and `update` operations (checks and outputs), and in `delete` operations (checks only; not outputs)

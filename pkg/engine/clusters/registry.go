@@ -1,6 +1,7 @@
 package clusters
 
 import (
+	"errors"
 	"maps"
 
 	"github.com/kyverno/chainsaw/pkg/client"
@@ -27,6 +28,13 @@ func defaultClientFactory(cluster Cluster) (*rest.Config, client.Client, error) 
 	if err != nil {
 		return nil, nil, err
 	}
+	if config == nil {
+		return nil, nil, errors.New("cluster config is nil")
+	}
+	config = rest.CopyConfig(config)
+	handler := warningHandlerForConfig(config)
+	config.WarningHandler = handler
+	config.WarningHandlerWithContext = handler
 	client, err := simple.New(config)
 	if err != nil {
 		return nil, nil, err

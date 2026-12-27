@@ -1,8 +1,10 @@
 package clusters
 
 import (
+	"context"
 	"testing"
 
+	"github.com/kyverno/chainsaw/pkg/model"
 	"github.com/stretchr/testify/assert"
 	"k8s.io/client-go/rest"
 )
@@ -14,15 +16,11 @@ func TestNewClusterFromConfig(t *testing.T) {
 		want   Cluster
 	}{{
 		name: "nil",
-		want: &fromConfig{
-			config: nil,
-		},
+		want: &fromConfig{config: nil},
 	}, {
-		name:   "nil",
+		name:   "not nil",
 		config: &rest.Config{},
-		want: &fromConfig{
-			config: &rest.Config{},
-		},
+		want:   &fromConfig{config: &rest.Config{}},
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -56,4 +54,33 @@ func TestNewClusterFromKubeconfig(t *testing.T) {
 			assert.Nil(t, config)
 		})
 	}
+}
+
+type testWarningLogger struct {
+	calls []map[string]any
+}
+
+func (t *testWarningLogger) HandleWarningHeader(code int, agent string, text string) {
+	t.HandleWarningHeaderWithContext(context.Background(), code, agent, text)
+}
+
+func (t *testWarningLogger) HandleWarningHeaderWithContext(_ context.Context, code int, agent string, text string) {
+	t.calls = append(t.calls, map[string]any{"code": code, "agent": agent, "text": text})
+}
+
+func TestWarningHandlerWithCollector(t *testing.T) {
+	fallback := &testWarningLogger{}
+	handler := newWarningHandler(fallback)
+	collector := model.NewWarningCollector()
+	ctx := model.ContextWithWarningCollector(context.Background(), collector)
+	handler.HandleWarningHeaderWithContext(ctx, 299, "agent", "text")
+	assert.Equal(t, []map[string]any{{"code": 299, "agent": "agent", "text": "text"}}, collector.Warnings())
+	assert.Empty(t, fallback.calls)
+}
+
+func TestWarningHandlerWithoutCollectorFallsBack(t *testing.T) {
+	fallback := &testWarningLogger{}
+	handler := newWarningHandler(fallback)
+	handler.HandleWarningHeaderWithContext(context.Background(), 299, "agent", "text")
+	assert.Equal(t, []map[string]any{{"code": 299, "agent": "agent", "text": "text"}}, fallback.calls)
 }

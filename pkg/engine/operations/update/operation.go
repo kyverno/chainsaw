@@ -125,6 +125,7 @@ func (o *operation) tryUpdateResource(ctx context.Context, bindings apis.Binding
 		}
 		return nil, err
 	}
+	ctx = operations.ResetWarnings(ctx)
 	obj.SetResourceVersion(actual.GetResourceVersion())
 	return o.updateResource(ctx, bindings, obj)
 }
@@ -140,6 +141,7 @@ func (o *operation) handleCheck(ctx context.Context, bindings apis.Bindings, obj
 	} else {
 		bindings = apibindings.RegisterBinding(bindings, "error", err.Error())
 	}
+	bindings = operations.RegisterWarningsInBindings(ctx, bindings)
 	defer func(bindings apis.Bindings) {
 		if _err == nil {
 			outputs, err := outputs.Process(ctx, o.compilers, bindings, obj.UnstructuredContent(), o.outputs...)
