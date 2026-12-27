@@ -84,7 +84,7 @@ spec:
         # API server should return warning about deprecated version
         expect:
           - check:
-              ( $warnings[] | length(@) ): 1
+              ( $warnings | length(@) ): 1
               ( $warnings[0].text | contains(@, 'CronTab is deprecated') ): true
 
   - try:
