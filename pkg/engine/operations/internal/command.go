@@ -56,9 +56,6 @@ func RunCommand(
 		}
 		output = &CommandOutput{}
 		runErr := output.run(ctx, cmd, poll != nil)
-		if poll != nil && ctx.Err() != nil {
-			return false, ctx.Err()
-		}
 		if runErr != nil && (poll != nil || !hasCheck) {
 			return false, runErr
 		}
@@ -67,6 +64,9 @@ func RunCommand(
 			return true, nil
 		}
 		errs, err := checks.Check(ctx, compilers, nil, result, options.Check)
+		if poll != nil && ctx.Err() != nil {
+			return false, ctx.Err()
+		}
 		if err != nil {
 			return false, err
 		}
@@ -74,7 +74,7 @@ func RunCommand(
 			return true, errs.ToAggregate()
 		}
 		if len(errs) == 0 {
-			return true, ctx.Err()
+			return true, nil
 		}
 		lastFailed, lastCheck = output, errs.ToAggregate()
 		return false, nil
@@ -89,16 +89,15 @@ func RunCommand(
 	var out outputs.Outputs
 	if err == nil {
 		out, err = outputs.Process(ctx, compilers, result, nil, options.Outputs...)
-	}
-	// Check and output expressions can finish after the polling deadline.
-	if poll != nil && ctx.Err() != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			if lastFailed != nil {
-				output = lastFailed
-			}
-			return nil, options.timeoutError(output, lastCheck)
+		if poll != nil && ctx.Err() != nil {
+			out, err = nil, ctx.Err()
 		}
-		return nil, ctx.Err()
+	}
+	if poll != nil && errors.Is(err, context.DeadlineExceeded) {
+		if lastFailed != nil {
+			output = lastFailed
+		}
+		return nil, options.timeoutError(output, lastCheck)
 	}
 	if !options.SkipLogOutput {
 		if sections := output.Sections(); len(sections) != 0 {

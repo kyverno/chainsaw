@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/kyverno/chainsaw/pkg/logging"
 )
@@ -37,10 +38,11 @@ func (c *CommandOutput) run(ctx context.Context, cmd *exec.Cmd, polling bool) er
 		return err
 	}
 	defer stderr.Close()
-	stop := context.AfterFunc(ctx, func() {
+	closePipes := func() {
 		stdout.Close()
 		stderr.Close()
-	})
+	}
+	stop := context.AfterFunc(ctx, closePipes)
 	defer stop()
 
 	var wg sync.WaitGroup
@@ -49,10 +51,24 @@ func (c *CommandOutput) run(ctx context.Context, cmd *exec.Cmd, polling bool) er
 	wg.Go(func() { _, stderrErr = c.Stderr.ReadFrom(stderr) })
 	cmd.Stdout, cmd.Stderr = outWriter, errWriter
 	runErr := cmd.Run()
+	if ctx.Err() != nil {
+		runErr = ctx.Err()
+	}
 	outWriter.Close()
 	errWriter.Close()
+	if runErr != nil {
+		// Give buffered diagnostics a chance to drain without waiting for
+		// background children or losing the command's exit status.
+		timer := time.AfterFunc(100*time.Millisecond, closePipes)
+		defer timer.Stop()
+		wg.Wait()
+		return runErr
+	}
 	wg.Wait()
-	return errors.Join(runErr, stdoutErr, stderrErr)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return errors.Join(stdoutErr, stderrErr)
 }
 
 func (c *CommandOutput) Out() string {

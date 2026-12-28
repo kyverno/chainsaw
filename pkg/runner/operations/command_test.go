@@ -1,0 +1,88 @@
+package operations
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
+	"github.com/kyverno/chainsaw/pkg/engine/clusters"
+	enginecontext "github.com/kyverno/chainsaw/pkg/runner/context"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/rest"
+	"k8s.io/utils/clock"
+)
+
+func TestPollingCancelsKubernetesRead(t *testing.T) {
+	canceled := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api":
+			fmt.Fprint(w, `{"kind":"APIVersions","versions":["v1"]}`)
+		case "/apis":
+			fmt.Fprint(w, `{"kind":"APIGroupList","groups":[]}`)
+		case "/api/v1":
+			fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"v1","resources":[{"name":"pods","namespaced":true,"kind":"Pod"}]}`)
+		case "/api/v1/namespaces/default/pods/example", "/api/v1/namespaces/default/pods":
+			select {
+			case <-r.Context().Done():
+				canceled <- struct{}{}
+			case <-time.After(2 * time.Second):
+				t.Error("Kubernetes read outlived the polling deadline")
+			}
+		default:
+			t.Errorf("unexpected request: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	config := &rest.Config{Host: server.URL}
+	tc := enginecontext.EmptyContext(clock.RealClock{}).WithCluster("test", clusters.NewClusterFromConfig(config))
+	tc, err := enginecontext.WithCurrentCluster(tc, "test")
+	require.NoError(t, err)
+	timeout := v1alpha1.ActionTimeout{Timeout: &metav1.Duration{Duration: 500 * time.Millisecond}}
+	interval := &metav1.Duration{Duration: time.Millisecond}
+	tests := []struct {
+		name string
+		op   Operation
+	}{
+		{"command check", commandOperation(v1alpha1.Command{
+			Entrypoint:    "true",
+			ActionTimeout: timeout,
+			ActionCheck: v1alpha1.ActionCheck{
+				Check:        new(v1alpha1.NewCheck(map[string]any{"(x_k8s_exists($client, 'v1', 'Pod', 'default', 'example'))": true})),
+				PollInterval: interval,
+			},
+		})},
+		{"script output", scriptOperation(v1alpha1.Script{
+			Content:       "printf ready",
+			ActionTimeout: timeout,
+			ActionCheck: v1alpha1.ActionCheck{
+				Check:        new(v1alpha1.NewCheck(map[string]any{"($stdout)": "ready"})),
+				PollInterval: interval,
+			},
+			ActionOutputs: v1alpha1.ActionOutputs{Outputs: []v1alpha1.Output{{
+				Binding: v1alpha1.Binding{Name: "pods", Value: v1alpha1.NewProjection("(x_k8s_list($client, 'v1', 'Pod', 'default'))")},
+			}}},
+		})},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := tt.op.Execute(t.Context(), tc)
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+			assert.Nil(t, out)
+			assert.Nil(t, config.WrapTransport)
+			select {
+			case <-canceled:
+			case <-time.After(time.Second):
+				t.Error("request was not canceled")
+			}
+		})
+	}
+}

@@ -35,9 +35,7 @@ func (o scriptAction) Execute(ctx context.Context, tc enginecontext.TestContext)
 			ns,
 			config,
 		)
-		ctx, cancel := context.WithTimeout(ctx, tc.Timeouts().Exec)
-		defer cancel()
-		return op.Exec(ctx, tc.Bindings())
+		return executeCommand(ctx, tc, config, o.op.PollInterval != nil, op)
 	}
 }
 

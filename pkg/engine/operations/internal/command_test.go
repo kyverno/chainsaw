@@ -5,12 +5,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jmespath-community/go-jmespath/pkg/binding"
 	"github.com/kyverno/chainsaw/pkg/apis"
 	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
+	"github.com/kyverno/chainsaw/pkg/logging"
+	"github.com/kyverno/chainsaw/pkg/mocks"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -192,6 +195,39 @@ func TestRunCommandPollingWaitsForOutput(t *testing.T) {
 	options := pollForReady("($stdout)")
 	_, err := RunCommand(ctx, apis.DefaultCompilers, apis.NewBindings(), cmd, options)
 	require.NoError(t, err)
+}
+
+func TestRunCommandPollingExitError(t *testing.T) {
+	logger := &mocks.Logger{}
+	ctx, cancel := context.WithTimeout(logging.WithLogger(t.Context(), logger), 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", "sleep 3 & echo failed >&2; exit 7")
+	_, err := RunCommand(ctx, apis.DefaultCompilers, apis.NewBindings(), cmd, pollForReady("($stdout)"))
+	require.ErrorContains(t, err, "exit status 7")
+	assert.NoError(t, ctx.Err())
+	assert.Contains(t, strings.Join(logger.Logs, "\n"), "STDERR\nfailed")
+}
+
+func TestRunCommandPollingCancellationLogs(t *testing.T) {
+	for _, skip := range []bool{false, true} {
+		logger := &mocks.Logger{}
+		ctx, cancel := context.WithCancel(logging.WithLogger(t.Context(), logger))
+		bindings := apis.NewBindings().Register("$cancel", binding.NewDelegate(func() (any, error) {
+			cancel()
+			return "ready", nil
+		}))
+		cmd := exec.CommandContext(ctx, "printf", "partial")
+		options := pollForReady("($cancel)")
+		options.SkipLogOutput = skip
+		_, err := RunCommand(ctx, apis.DefaultCompilers, bindings, cmd, options)
+		cancel()
+		require.ErrorIs(t, err, context.Canceled)
+		if skip {
+			assert.Empty(t, logger.Logs)
+		} else {
+			assert.Contains(t, strings.Join(logger.Logs, "\n"), "STDOUT\npartial")
+		}
+	}
 }
 
 func TestRunCommandPollingCanceled(t *testing.T) {

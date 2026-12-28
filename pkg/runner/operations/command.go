@@ -2,11 +2,15 @@ package operations
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
+	"github.com/kyverno/chainsaw/pkg/client/simple"
+	engine "github.com/kyverno/chainsaw/pkg/engine/operations"
 	opcommand "github.com/kyverno/chainsaw/pkg/engine/operations/command"
 	"github.com/kyverno/chainsaw/pkg/engine/outputs"
 	enginecontext "github.com/kyverno/chainsaw/pkg/runner/context"
+	"k8s.io/client-go/rest"
 )
 
 type commandAction struct {
@@ -35,10 +39,35 @@ func (o commandAction) Execute(ctx context.Context, tc enginecontext.TestContext
 			ns,
 			config,
 		)
-		ctx, cancel := context.WithTimeout(ctx, tc.Timeouts().Exec)
-		defer cancel()
-		return op.Exec(ctx, tc.Bindings())
+		return executeCommand(ctx, tc, config, o.op.PollInterval != nil, op)
 	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func executeCommand(ctx context.Context, tc enginecontext.TestContext, config *rest.Config, polling bool, op engine.Operation) (outputs.Outputs, error) {
+	ctx, cancel := context.WithTimeout(ctx, tc.Timeouts().Exec)
+	defer cancel()
+	if polling && config != nil {
+		// Kubernetes expression functions and API discovery can issue requests
+		// without the operation context. Scope their transport to this poll.
+		config = rest.CopyConfig(config)
+		config.Wrap(func(next http.RoundTripper) http.RoundTripper {
+			return roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				return next.RoundTrip(req.WithContext(ctx))
+			})
+		})
+		client, err := simple.New(config)
+		if err != nil {
+			return nil, err
+		}
+		tc = tc.WithBinding("client", client).WithBinding("config", config)
+	}
+	return op.Exec(ctx, tc.Bindings())
 }
 
 func commandOperation(op v1alpha1.Command) Operation {
