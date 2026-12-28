@@ -2,16 +2,14 @@ package operations
 
 import (
 	"context"
-	"net/http"
-	"sync/atomic"
 
 	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
-	"github.com/kyverno/chainsaw/pkg/client/simple"
-	engine "github.com/kyverno/chainsaw/pkg/engine/operations"
+	"github.com/kyverno/chainsaw/pkg/engine/functions"
 	opcommand "github.com/kyverno/chainsaw/pkg/engine/operations/command"
 	"github.com/kyverno/chainsaw/pkg/engine/outputs"
 	enginecontext "github.com/kyverno/chainsaw/pkg/runner/context"
-	"k8s.io/client-go/rest"
+	"github.com/kyverno/kyverno-json/pkg/core/compilers"
+	"github.com/kyverno/kyverno-json/pkg/core/compilers/jp"
 )
 
 type commandAction struct {
@@ -33,54 +31,29 @@ func (o commandAction) Execute(ctx context.Context, tc enginecontext.TestContext
 	} else if config, _, err := tc.CurrentClusterClient(); err != nil {
 		return nil, err
 	} else {
+		ctx, cancel := context.WithTimeout(ctx, tc.Timeouts().Exec)
+		defer cancel()
 		op := opcommand.New(
-			tc.Compilers(),
+			commandCompilers(ctx, tc, o.op.PollInterval != nil),
 			o.op,
 			tc.BasePath(),
 			ns,
 			config,
 		)
-		return executeCommand(ctx, tc, config, o.op.PollInterval != nil, op)
+		return op.Exec(ctx, tc.Bindings())
 	}
 }
 
-type roundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
-func executeCommand(ctx context.Context, tc enginecontext.TestContext, config *rest.Config, polling bool, op engine.Operation) (outputs.Outputs, error) {
-	ctx, cancel := context.WithTimeout(ctx, tc.Timeouts().Exec)
-	defer cancel()
-	if polling && config != nil {
-		// Kubernetes expression functions and API discovery can issue requests
-		// without the operation context. Release it when the poll ends so later
-		// steps can reuse a client or config exported through outputs.
-		var active atomic.Pointer[context.Context]
-		active.Store(&ctx)
-		defer active.Store(nil)
-		config = rest.CopyConfig(config)
-		config.Wrap(func(next http.RoundTripper) http.RoundTripper {
-			return roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				if poll := active.Load(); poll != nil {
-					req = req.WithContext(*poll)
-				}
-				return next.RoundTrip(req)
-			})
-		})
-		if tc.IsClusterBinding("client") {
-			client, err := simple.New(config)
-			if err != nil {
-				return nil, err
-			}
-			tc = tc.WithBinding("client", client)
+func commandCompilers(ctx context.Context, tc enginecontext.TestContext, polling bool) compilers.Compilers {
+	c := tc.Compilers()
+	if polling {
+		scoped := jp.NewCompiler(jp.WithFunctionCaller(functions.PollingCaller(ctx)))
+		if c.Default == c.Jp {
+			c.Default = scoped
 		}
-		if tc.IsClusterBinding("config") {
-			tc = tc.WithBinding("config", config)
-		}
+		c.Jp = scoped
 	}
-	return op.Exec(ctx, tc.Bindings())
+	return c
 }
 
 func commandOperation(op v1alpha1.Command) Operation {

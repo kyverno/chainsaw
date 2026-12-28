@@ -28,14 +28,16 @@ func (o scriptAction) Execute(ctx context.Context, tc enginecontext.TestContext)
 	} else if config, _, err := tc.CurrentClusterClient(); err != nil {
 		return nil, err
 	} else {
+		ctx, cancel := context.WithTimeout(ctx, tc.Timeouts().Exec)
+		defer cancel()
 		op := opscript.New(
-			tc.Compilers(),
+			commandCompilers(ctx, tc, o.op.PollInterval != nil),
 			o.op,
 			tc.BasePath(),
 			ns,
 			config,
 		)
-		return executeCommand(ctx, tc, config, o.op.PollInterval != nil, op)
+		return op.Exec(ctx, tc.Bindings())
 	}
 }
 
