@@ -1,0 +1,31 @@
+Version: (devel)
+Loading default configuration...
+- Using test file: chainsaw-test
+- TestDirs [.]
+- Quiet false
+- SkipDelete false
+- FailFast false
+- Namespace ''
+- FastNamespaceDeletion false
+- FullName false
+- IncludeTestRegex ''
+- ExcludeTestRegex ''
+- ApplyTimeout 5s
+- AssertTimeout 30s
+- CleanupTimeout 30s
+- DeleteTimeout 15s
+- ErrorTimeout 30s
+- ExecTimeout 5s
+- DeletionPropagationPolicy Background
+- Template true
+- Clusters map[eks:{kubeconfig.yaml arn:aws:eks:us-east-1:123456789012:cluster/demo}]
+- NoCluster false
+- PauseOnFailure false
+Loading tests...
+Loading values...
+Running tests...
+Tests Summary...
+- Passed  tests 0
+- Failed  tests 0
+- Skipped tests 0
+Done.
