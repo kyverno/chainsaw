@@ -7,6 +7,7 @@ import (
 	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
 	"github.com/kyverno/chainsaw/pkg/engine/bindings"
 	"github.com/kyverno/chainsaw/pkg/engine/clusters"
+	"github.com/kyverno/chainsaw/pkg/engine/functions"
 	"github.com/kyverno/chainsaw/pkg/expressions"
 )
 
@@ -40,7 +41,7 @@ func WithCurrentCluster(tc TestContext, name string) (TestContext, error) {
 	if err != nil {
 		return tc, err
 	}
-	tc = tc.WithBinding("client", client)
+	tc = tc.WithBinding("client", functions.ClusterClient(client, config))
 	tc = tc.WithBinding("config", config)
 	return tc, nil
 }

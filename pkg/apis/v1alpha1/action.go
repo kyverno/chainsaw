@@ -17,6 +17,11 @@ type ActionCheck struct {
 	// Check is an assertion tree to validate the operation outcome.
 	// +optional
 	Check *Check `json:"check,omitempty"`
+
+	// PollInterval reruns the command or script until the check passes or the operation times out.
+	// Requires a check and a positive duration. Execution errors are not retried.
+	// +optional
+	PollInterval *metav1.Duration `json:"pollInterval,omitempty"`
 }
 
 // ActionCheckRef contains check reference options for an action.

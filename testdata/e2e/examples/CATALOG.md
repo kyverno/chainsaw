@@ -9,6 +9,7 @@
 - [catch](catch/README.md)
 - [cel](cel/README.md)
 - [command-output](command-output/README.md)
+- [command-script-polling](command-script-polling/README.md)
 - [delete](delete/README.md)
 - [delete](delete/README.md)
 - [deployment](deployment/README.md)

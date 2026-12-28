@@ -4,9 +4,12 @@ import (
 	"context"
 
 	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
+	"github.com/kyverno/chainsaw/pkg/engine/functions"
 	opcommand "github.com/kyverno/chainsaw/pkg/engine/operations/command"
 	"github.com/kyverno/chainsaw/pkg/engine/outputs"
 	enginecontext "github.com/kyverno/chainsaw/pkg/runner/context"
+	"github.com/kyverno/kyverno-json/pkg/core/compilers"
+	"github.com/kyverno/kyverno-json/pkg/core/compilers/jp"
 )
 
 type commandAction struct {
@@ -28,17 +31,29 @@ func (o commandAction) Execute(ctx context.Context, tc enginecontext.TestContext
 	} else if config, _, err := tc.CurrentClusterClient(); err != nil {
 		return nil, err
 	} else {
+		ctx, cancel := context.WithTimeout(ctx, tc.Timeouts().Exec)
+		defer cancel()
 		op := opcommand.New(
-			tc.Compilers(),
+			commandCompilers(ctx, tc, o.op.PollInterval != nil),
 			o.op,
 			tc.BasePath(),
 			ns,
 			config,
 		)
-		ctx, cancel := context.WithTimeout(ctx, tc.Timeouts().Exec)
-		defer cancel()
 		return op.Exec(ctx, tc.Bindings())
 	}
+}
+
+func commandCompilers(ctx context.Context, tc enginecontext.TestContext, polling bool) compilers.Compilers {
+	c := tc.Compilers()
+	if polling {
+		scoped := jp.NewCompiler(jp.WithFunctionCaller(functions.PollingCaller(ctx)))
+		if c.Default == c.Jp {
+			c.Default = scoped
+		}
+		c.Jp = scoped
+	}
+	return c
 }
 
 func commandOperation(op v1alpha1.Command) Operation {

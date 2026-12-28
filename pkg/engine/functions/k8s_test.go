@@ -1,15 +1,46 @@
 package functions
 
 import (
+	"context"
 	"testing"
 
 	"github.com/kyverno/chainsaw/pkg/client/simple"
 	tclient "github.com/kyverno/chainsaw/pkg/client/testing"
 	restutils "github.com/kyverno/chainsaw/pkg/utils/rest"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 )
+
+func TestPollingCallerKeepsClusterArgumentsReusable(t *testing.T) {
+	config, err := restutils.DefaultConfig(clientcmd.ConfigOverrides{})
+	require.NoError(t, err)
+	client, err := simple.New(config)
+	require.NoError(t, err)
+	for _, tt := range []struct {
+		name string
+		args []any
+	}{
+		{k8sExists, []any{ClusterClient(client, config), "v1", "Namespace", "", "default"}},
+		{k8sServerVersion, []any{config}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			poll := PollingCaller(ctx)
+			_, err := poll.CallFunction(tt.name, tt.args)
+			require.NoError(t, err)
+
+			cancel()
+			_, err = poll.CallFunction(tt.name, tt.args)
+			require.ErrorIs(t, err, context.Canceled)
+
+			_, err = Caller().CallFunction(tt.name, tt.args)
+			require.NoError(t, err)
+		})
+	}
+}
 
 func Test_jpKubernetesResourceExists(t *testing.T) {
 	config, err := restutils.DefaultConfig(clientcmd.ConfigOverrides{})

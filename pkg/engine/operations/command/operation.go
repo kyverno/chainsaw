@@ -9,8 +9,6 @@ import (
 
 	"github.com/kyverno/chainsaw/pkg/apis"
 	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
-	apibindings "github.com/kyverno/chainsaw/pkg/engine/bindings"
-	"github.com/kyverno/chainsaw/pkg/engine/checks"
 	"github.com/kyverno/chainsaw/pkg/engine/operations"
 	"github.com/kyverno/chainsaw/pkg/engine/operations/internal"
 	"github.com/kyverno/chainsaw/pkg/engine/outputs"
@@ -65,7 +63,12 @@ func (o *operation) Exec(ctx context.Context, bindings apis.Bindings) (_ outputs
 		logOpts = append(logOpts, logging.Section("COMMAND", cmd.String()))
 	}
 	internal.LogStart(ctx, logging.Command, nil, logOpts...)
-	return o.execute(ctx, bindings, cmd)
+	return internal.RunCommand(ctx, o.compilers, bindings, cmd, internal.CommandOptions{
+		ActionCheck:   o.command.ActionCheck,
+		Operation:     logging.Command,
+		SkipLogOutput: o.command.SkipLogOutput,
+		Outputs:       o.command.Outputs,
+	})
 }
 
 func (o *operation) createCommand(ctx context.Context, bindings apis.Bindings) (*exec.Cmd, context.CancelFunc, error) {
@@ -107,43 +110,4 @@ func (o *operation) createCommand(ctx context.Context, bindings apis.Bindings) (
 	}
 	cmd.Dir = basePath
 	return cmd, cancel, nil
-}
-
-func (o *operation) execute(ctx context.Context, bindings apis.Bindings, cmd *exec.Cmd) (_outputs outputs.Outputs, _err error) {
-	var output internal.CommandOutput
-	if !o.command.SkipLogOutput {
-		defer func() {
-			if sections := output.Sections(); len(sections) != 0 {
-				logging.Log(ctx, logging.Command, logging.LogStatus, nil, color.BoldFgCyan, sections...)
-			}
-		}()
-	}
-	cmd.Stdout = &output.Stdout
-	cmd.Stderr = &output.Stderr
-	err := cmd.Run()
-	bindings = apibindings.RegisterBinding(bindings, "stdout", output.Out())
-	bindings = apibindings.RegisterBinding(bindings, "stderr", output.Err())
-	if err == nil {
-		bindings = apibindings.RegisterBinding(bindings, "error", nil)
-	} else {
-		bindings = apibindings.RegisterBinding(bindings, "error", err.Error())
-	}
-	defer func(bindings apis.Bindings) {
-		if _err == nil {
-			outputs, err := outputs.Process(ctx, o.compilers, bindings, nil, o.command.Outputs...)
-			if err != nil {
-				_err = err
-				return
-			}
-			_outputs = outputs
-		}
-	}(bindings)
-	if o.command.Check == nil || o.command.Check.IsNil() {
-		return nil, err
-	}
-	if errs, err := checks.Check(ctx, o.compilers, nil, bindings, o.command.Check); err != nil {
-		return nil, err
-	} else {
-		return nil, errs.ToAggregate()
-	}
 }

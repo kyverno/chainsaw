@@ -57,6 +57,11 @@ func (in *ActionCheck) DeepCopyInto(out *ActionCheck) {
 		in, out := &in.Check, &out.Check
 		*out = (*in).DeepCopy()
 	}
+	if in.PollInterval != nil {
+		in, out := &in.PollInterval, &out.PollInterval
+		*out = new(v1.Duration)
+		**out = **in
+	}
 	return
 }
 

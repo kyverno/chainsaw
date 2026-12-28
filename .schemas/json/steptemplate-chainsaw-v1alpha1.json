@@ -627,6 +627,13 @@
                       "additionalProperties": false
                     }
                   },
+                  "pollInterval": {
+                    "description": "PollInterval reruns the command or script until the check passes or the operation times out.\nRequires a check and a positive duration. Execution errors are not retried.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "skipCommandOutput": {
                     "description": "SkipCommandOutput removes the command from the output logs.",
                     "type": [
@@ -1452,6 +1459,13 @@
                       },
                       "additionalProperties": false
                     }
+                  },
+                  "pollInterval": {
+                    "description": "PollInterval reruns the command or script until the check passes or the operation times out.\nRequires a check and a positive duration. Execution errors are not retried.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "shell": {
                     "description": "Shell defines the host shell (run with \"... $shellArgs $content\").",
@@ -1953,6 +1967,13 @@
                       "additionalProperties": false
                     }
                   },
+                  "pollInterval": {
+                    "description": "PollInterval reruns the command or script until the check passes or the operation times out.\nRequires a check and a positive duration. Execution errors are not retried.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "skipCommandOutput": {
                     "description": "SkipCommandOutput removes the command from the output logs.",
                     "type": [
@@ -2778,6 +2799,13 @@
                       },
                       "additionalProperties": false
                     }
+                  },
+                  "pollInterval": {
+                    "description": "PollInterval reruns the command or script until the check passes or the operation times out.\nRequires a check and a positive duration. Execution errors are not retried.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "shell": {
                     "description": "Shell defines the host shell (run with \"... $shellArgs $content\").",
@@ -3279,6 +3307,13 @@
                       "additionalProperties": false
                     }
                   },
+                  "pollInterval": {
+                    "description": "PollInterval reruns the command or script until the check passes or the operation times out.\nRequires a check and a positive duration. Execution errors are not retried.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "skipCommandOutput": {
                     "description": "SkipCommandOutput removes the command from the output logs.",
                     "type": [
@@ -4104,6 +4139,13 @@
                       },
                       "additionalProperties": false
                     }
+                  },
+                  "pollInterval": {
+                    "description": "PollInterval reruns the command or script until the check passes or the operation times out.\nRequires a check and a positive duration. Execution errors are not retried.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "shell": {
                     "description": "Shell defines the host shell (run with \"... $shellArgs $content\").",
@@ -4956,6 +4998,13 @@
                       },
                       "additionalProperties": false
                     }
+                  },
+                  "pollInterval": {
+                    "description": "PollInterval reruns the command or script until the check passes or the operation times out.\nRequires a check and a positive duration. Execution errors are not retried.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "skipCommandOutput": {
                     "description": "SkipCommandOutput removes the command from the output logs.",
@@ -6464,6 +6513,13 @@
                       },
                       "additionalProperties": false
                     }
+                  },
+                  "pollInterval": {
+                    "description": "PollInterval reruns the command or script until the check passes or the operation times out.\nRequires a check and a positive duration. Execution errors are not retried.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "shell": {
                     "description": "Shell defines the host shell (run with \"... $shellArgs $content\").",
