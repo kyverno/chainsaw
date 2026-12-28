@@ -26,6 +26,31 @@ spec:
     cleanup: [...]
 ```
 
+## Name
+
+The `name` of a step can be an expression. It is used in the logs and in the reports.
+
+```yaml
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: example
+spec:
+  bindings:
+  - name: version
+    value: 3.8.0
+  steps:
+  - name: (join(' ', ['Create cluster version', $version]))
+    try: [...]
+```
+
+- The whole name must be an expression, `Create cluster version ($version)` is not evaluated.
+- Values and the bindings declared in the test and in the scenario are available. The bindings declared in the step, the outputs of previous steps and `$step` are not.
+- Values that are not strings must be converted, for example `(join(' ', ['Create cluster version', to_string($version)]))`. An unquoted `3.9` in a values file is a number.
+- The name is used as is when it can't be evaluated to a non-empty string. Chainsaw logs a warning in that case, unless the name looks like plain text, such as `(optional)`.
+- To print a name between parentheses without evaluating it, escape it: `\($version)\` is printed as `($version)`. The backslashes are also removed from any other name that starts and ends with one.
+- The result is written in the logs and in the reports. Don't use sensitive values in a name, for example an environment variable that contains a secret.
+
 ## Reference
 
 The full structure of `TestStepSpec` is documented [here](../reference/apis/chainsaw.v1alpha1.md#chainsaw-kyverno-io-v1alpha1-TestStepSpec).

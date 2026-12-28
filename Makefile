@@ -301,6 +301,13 @@ e2e-tests-no-cluster: $(CLI_BIN)
 	@echo Running e2e tests with --no-cluster... >&2
 	@./$(CLI_BIN) test testdata/e2e/examples/script-env --no-cluster --remarshal --config ./testdata/e2e/config.yaml --values ./testdata/e2e/values.yaml $(SET_FLAGS) $(SET_STRING_FLAGS)
 	@./$(CLI_BIN) test testdata/e2e/examples/dynamic-clusters --no-cluster --remarshal --config ./testdata/e2e/config.yaml --values ./testdata/e2e/values.yaml
+	@set -e; \
+		reports=$$(mktemp -d); \
+		trap 'rm -rf "$$reports"' EXIT; \
+		./$(CLI_BIN) test testdata/e2e/examples/step-name --no-cluster --remarshal --config ./testdata/e2e/config.yaml --values ./testdata/e2e/values.yaml --report-format JSON --report-path "$$reports"; \
+		for name in "create cluster 3.8.0 tls" "create cluster 3.8.0 plain"; do \
+			grep -qF "\"$$name\"" "$$reports/chainsaw-report.json" || { echo "step \"$$name\" not found in the report" >&2; exit 1; }; \
+		done
 
 .PHONY: e2e-tests-ko 
 e2e-tests-ko: ## Run e2e tests from a docker container
