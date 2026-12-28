@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kyverno/chainsaw/pkg/discovery"
 	chainsawvalues "github.com/kyverno/chainsaw/pkg/loaders/values"
 	"github.com/stretchr/testify/assert"
 	"helm.sh/helm/v4/pkg/strvals"
@@ -55,6 +56,27 @@ func TestChainsawCommand(t *testing.T) {
 			"--timeout",
 			"invalid",
 		},
+		wantErr: true,
+	}, {
+		name:    "with shard",
+		args:    []string{"--shard-count=2", "--shard-index=1"},
+		wantErr: false,
+		out:     filepath.Join(basePath, "with_shard.txt"),
+	}, {
+		name:    "shard index equal to shard count",
+		args:    []string{"--shard-count=2", "--shard-index=2"},
+		wantErr: true,
+	}, {
+		name:    "shard index greater than shard count",
+		args:    []string{"--shard-count=2", "--shard-index=5"},
+		wantErr: true,
+	}, {
+		name:    "negative shard index",
+		args:    []string{"--shard-count=2", "--shard-index=-1"},
+		wantErr: true,
+	}, {
+		name:    "negative shard count",
+		args:    []string{"--shard-count=-1"},
 		wantErr: true,
 	}, {
 		name: "test dirs specified",
@@ -262,4 +284,21 @@ func TestValuesMergeWithSetFlags(t *testing.T) {
 	if got, want := vals["num"], "08"; got != want {
 		t.Fatalf("num: got %v want %v", got, want)
 	}
+}
+
+func TestShardTests(t *testing.T) {
+	var tests []discovery.Test
+	for _, name := range []string{"a", "b", "c", "d", "e"} {
+		tests = append(tests, discovery.Test{BasePath: name})
+	}
+	names := func(in []discovery.Test) []string {
+		var out []string
+		for _, test := range in {
+			out = append(out, test.BasePath)
+		}
+		return out
+	}
+	assert.Equal(t, []string{"a", "b"}, names(shardTests(tests, 0, 2)))
+	assert.Equal(t, []string{"c", "d", "e"}, names(shardTests(tests, 1, 2)))
+	assert.Equal(t, []string{"a", "b", "c", "d", "e"}, names(shardTests(tests, 0, 1)))
 }
