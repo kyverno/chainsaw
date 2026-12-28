@@ -2,6 +2,7 @@ package context
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 
 	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
@@ -36,6 +37,9 @@ func WithCurrentCluster(tc TestContext, name string) (TestContext, error) {
 		return tc, err
 	}
 	tc = tc.WithCurrentCluster(name)
+	if name != clusters.DefaultClient && tc.CurrentCluster() == nil {
+		return tc, fmt.Errorf("cluster %q is not defined", name)
+	}
 	config, client, err := tc.CurrentClusterClient()
 	if err != nil {
 		return tc, err
