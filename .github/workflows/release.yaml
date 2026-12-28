@@ -89,9 +89,15 @@ jobs:
           ARTIFACTS: "${{ steps.goreleaser.outputs.artifacts }}"
         run: |
           set -euo pipefail
-          image_and_digest=$(echo "$ARTIFACTS" | jq -r '.[] | select (.type=="Docker Manifest") | .path')
-          image=$(echo "${image_and_digest}" | cut -d'@' -f1 | cut -d':' -f1)
-          digest=$(echo "${image_and_digest}" | cut -d'@' -f2)
+          manifest='first(.[] | select(.type=="Docker Manifest"))'
+          # GoReleaser 2.20+ reports the digest in extra.Digest and no longer
+          # appends @sha256:... to the path; read both formats.
+          image=$(echo "$ARTIFACTS" | jq -r "$manifest | .path | split(\"@\")[0] | sub(\":[^:/]+\$\"; \"\")")
+          digest=$(echo "$ARTIFACTS" | jq -r "$manifest | .extra.Digest // (.path | split(\"@\")[1])")
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Unexpected image digest: '$digest'" >&2
+            exit 1
+          fi
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
