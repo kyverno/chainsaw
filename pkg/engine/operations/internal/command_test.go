@@ -264,3 +264,55 @@ func TestRunCommandPollingRejectsLateResults(t *testing.T) {
 		})
 	}
 }
+
+func TestRunCommandPollingLateMismatch(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	first := true
+	bindings := apis.NewBindings().Register("$status", binding.NewDelegate(func() (any, error) {
+		if first {
+			first = false
+			return "starting", nil
+		}
+		<-ctx.Done()
+		return "unavailable", nil
+	}))
+	cmd := exec.CommandContext(ctx, "sh", "-c", "printf x >> attempts; cat attempts")
+	cmd.Dir = t.TempDir()
+	_, err := RunCommand(ctx, apis.DefaultCompilers, bindings, cmd, pollForReady("($status)"))
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.ErrorContains(t, err, "unavailable")
+	assert.ErrorContains(t, err, "STDOUT\nxx")
+	assert.NotContains(t, err.Error(), "starting")
+}
+
+func TestRunCommandSuppressesExpressionErrors(t *testing.T) {
+	for _, tt := range []struct {
+		name, check, output string
+		poll                bool
+	}{
+		{"check", "(abs($stdout))", "($stdout)", true},
+		{"output", "($stdout)", "(abs($stderr))", true},
+		{"one-shot mismatch", "($stderr)", "($stdout)", false},
+		{"one-shot output", "($stdout)", "(abs($stderr))", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, "sh", "-c", "printf ready; printf private >&2")
+			options := pollForReady(tt.check)
+			if !tt.poll {
+				options.PollInterval = nil
+			}
+			options.SkipLogOutput = true
+			options.Outputs = []v1alpha1.Output{{
+				Binding: v1alpha1.Binding{Name: "result", Value: v1alpha1.NewProjection(tt.output)},
+			}}
+			out, err := RunCommand(ctx, apis.DefaultCompilers, apis.NewBindings(), cmd, options)
+			require.ErrorContains(t, err, "output suppressed")
+			assert.Nil(t, out)
+			assert.NotContains(t, err.Error(), "ready")
+			assert.NotContains(t, err.Error(), "private")
+		})
+	}
+}

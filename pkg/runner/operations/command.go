@@ -61,11 +61,16 @@ func executeCommand(ctx context.Context, tc enginecontext.TestContext, config *r
 				return next.RoundTrip(req.WithContext(ctx))
 			})
 		})
-		client, err := simple.New(config)
-		if err != nil {
-			return nil, err
+		if tc.IsClusterBinding("client") {
+			client, err := simple.New(config)
+			if err != nil {
+				return nil, err
+			}
+			tc = tc.WithBinding("client", client)
 		}
-		tc = tc.WithBinding("client", client).WithBinding("config", config)
+		if tc.IsClusterBinding("config") {
+			tc = tc.WithBinding("config", config)
+		}
 	}
 	return op.Exec(ctx, tc.Bindings())
 }

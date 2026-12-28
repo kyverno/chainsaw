@@ -64,20 +64,18 @@ func RunCommand(
 			return true, nil
 		}
 		errs, err := checks.Check(ctx, compilers, nil, result, options.Check)
-		if poll != nil && ctx.Err() != nil {
-			return false, ctx.Err()
+		if poll != nil {
+			if err == nil && len(errs) != 0 {
+				lastFailed, lastCheck = output, errs.ToAggregate()
+				return false, ctx.Err()
+			}
+			if ctx.Err() != nil {
+				return false, ctx.Err()
+			}
+		} else if err == nil {
+			err = errs.ToAggregate()
 		}
-		if err != nil {
-			return false, err
-		}
-		if poll == nil {
-			return true, errs.ToAggregate()
-		}
-		if len(errs) == 0 {
-			return true, nil
-		}
-		lastFailed, lastCheck = output, errs.ToAggregate()
-		return false, nil
+		return err == nil, options.expressionError("check", err)
 	}
 
 	var err error
@@ -91,6 +89,8 @@ func RunCommand(
 		out, err = outputs.Process(ctx, compilers, result, nil, options.Outputs...)
 		if poll != nil && ctx.Err() != nil {
 			out, err = nil, ctx.Err()
+		} else {
+			err = options.expressionError("output evaluation", err)
 		}
 	}
 	if poll != nil && errors.Is(err, context.DeadlineExceeded) {
@@ -105,6 +105,20 @@ func RunCommand(
 		}
 	}
 	return out, err
+}
+
+func (o CommandOptions) expressionError(stage string, err error) error {
+	if err == nil || !o.SkipLogOutput {
+		return err
+	}
+	if errors.Is(err, context.Canceled) {
+		return context.Canceled
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return context.DeadlineExceeded
+	}
+	// Expression errors may quote the value of stdout or stderr.
+	return fmt.Errorf("%s failed (output suppressed)", stage)
 }
 
 func (o CommandOptions) timeoutError(output *CommandOutput, lastCheck error) error {

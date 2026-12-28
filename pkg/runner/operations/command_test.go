@@ -86,3 +86,24 @@ func TestPollingCancelsKubernetesRead(t *testing.T) {
 		})
 	}
 }
+
+func TestPollingPreservesUserBindings(t *testing.T) {
+	tc := enginecontext.EmptyContext(clock.RealClock{}).WithCluster("test", clusters.NewClusterFromConfig(&rest.Config{Host: "https://example.invalid"}))
+	tc, err := enginecontext.WithCurrentCluster(tc, "test")
+	require.NoError(t, err)
+	tc = tc.WithBinding("config", "step").WithTimeouts(v1alpha1.Timeouts{Exec: &metav1.Duration{Duration: time.Second}})
+	bindings := v1alpha1.ActionBindings{Bindings: []v1alpha1.Binding{
+		{Name: "client", Value: v1alpha1.NewProjection("operation")},
+	}}
+	check := v1alpha1.ActionCheck{
+		Check:        new(v1alpha1.NewCheck(map[string]any{"($client)": "operation", "($config)": "step"})),
+		PollInterval: &metav1.Duration{Duration: time.Millisecond * 100},
+	}
+	for _, op := range []Operation{
+		commandOperation(v1alpha1.Command{Entrypoint: "true", ActionBindings: bindings, ActionCheck: check}),
+		scriptOperation(v1alpha1.Script{Content: "true", ActionBindings: bindings, ActionCheck: check}),
+	} {
+		_, err := op.Execute(t.Context(), tc)
+		assert.NoError(t, err)
+	}
+}
