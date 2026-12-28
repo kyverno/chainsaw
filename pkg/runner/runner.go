@@ -274,7 +274,15 @@ func (r *runner) runStep(
 		return true
 	}
 	cleaner := cleaner.New(tc.Timeouts().Cleanup, true, tc.DelayBeforeCleanup(), tc.DeletionPropagation())
+	skipDelete := tc.SkipDelete()
 	cleanup(func() {
+		// resources created by the step are not registered in the cleaner when deletion is skipped
+		if skipDelete {
+			if len(step.Cleanup) != 0 {
+				logging.Log(ctx, logging.Cleanup, logging.SkippedStatus, nil, color.BoldYellow)
+			}
+			return
+		}
 		if !cleaner.Empty() || len(step.Cleanup) != 0 {
 			report := &model.StepReport{
 				Name:      fmt.Sprintf("cleanup (%s)", report.Name),

@@ -1895,7 +1895,7 @@
           ]
         },
         "skipDelete": {
-          "description": "SkipDelete determines whether the resources created by the test should be deleted after the test is executed.",
+          "description": "SkipDelete determines whether to keep the resources created by the test and skip the cleanup statements of its steps.",
           "type": [
             "boolean",
             "null"
@@ -6033,7 +6033,7 @@
                 ]
               },
               "skipDelete": {
-                "description": "SkipDelete determines whether the resources created by the step should be deleted after the test step is executed.",
+                "description": "SkipDelete determines whether to keep the resources created by the step and skip its cleanup statement.",
                 "type": [
                   "boolean",
                   "null"

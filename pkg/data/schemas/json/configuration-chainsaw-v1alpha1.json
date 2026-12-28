@@ -1827,7 +1827,7 @@
           ]
         },
         "skipDelete": {
-          "description": "If set, do not delete the resources after running the tests (implies SkipClusterDelete).",
+          "description": "If set, do not delete the resources and do not run step cleanup statements after running the tests (implies SkipClusterDelete).",
           "type": [
             "boolean",
             "null"

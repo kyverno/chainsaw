@@ -343,7 +343,7 @@
               ]
             },
             "skipDelete": {
-              "description": "If set, do not delete the resources after running a test.",
+              "description": "If set, do not delete the resources and do not run step cleanup statements after running a test.",
               "type": [
                 "boolean",
                 "null"

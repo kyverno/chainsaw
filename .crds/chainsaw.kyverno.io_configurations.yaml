@@ -937,8 +937,8 @@ spec:
                 description: ReportPath defines the path.
                 type: string
               skipDelete:
-                description: If set, do not delete the resources after running the
-                  tests (implies SkipClusterDelete).
+                description: If set, do not delete the resources and do not run step
+                  cleanup statements after running the tests (implies SkipClusterDelete).
                 type: boolean
               template:
                 default: true
@@ -1022,8 +1022,8 @@ spec:
                       a test ends and the time cleanup starts.
                     type: string
                   skipDelete:
-                    description: If set, do not delete the resources after running
-                      a test.
+                    description: If set, do not delete the resources and do not run
+                      step cleanup statements after running a test.
                     type: boolean
                 type: object
               clusters:

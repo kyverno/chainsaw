@@ -7,7 +7,7 @@ import (
 
 // CleanupOptions contains the configuration used for cleaning up resources.
 type CleanupOptions struct {
-	// If set, do not delete the resources after running a test.
+	// If set, do not delete the resources and do not run step cleanup statements after running a test.
 	// +optional
 	SkipDelete bool `json:"skipDelete,omitempty"`
 

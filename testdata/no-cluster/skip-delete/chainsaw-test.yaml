@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../../../.schemas/json/test-chainsaw-v1alpha1.json
+#
+# Must run with `--skip-delete`: the test fails if the cleanup statement is executed.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: skip-delete
+spec:
+  steps:
+  - name: skipped
+    try:
+    - script:
+        content: echo "hello"
+    cleanup:
+    - script:
+        content: |
+          echo "cleanup must not run with --skip-delete" >&2
+          exit 1
