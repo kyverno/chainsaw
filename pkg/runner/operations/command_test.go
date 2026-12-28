@@ -18,8 +18,8 @@ import (
 	"k8s.io/utils/clock"
 )
 
-func TestPollingCancelsKubernetesRead(t *testing.T) {
-	canceled := make(chan struct{}, 1)
+func pollingCluster(t *testing.T, handlePods http.HandlerFunc) (enginecontext.TestContext, *rest.Config) {
+	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -30,22 +30,32 @@ func TestPollingCancelsKubernetesRead(t *testing.T) {
 		case "/api/v1":
 			fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"v1","resources":[{"name":"pods","namespaced":true,"kind":"Pod"}]}`)
 		case "/api/v1/namespaces/default/pods/example", "/api/v1/namespaces/default/pods":
-			select {
-			case <-r.Context().Done():
-				canceled <- struct{}{}
-			case <-time.After(2 * time.Second):
-				t.Error("Kubernetes read outlived the polling deadline")
-			}
+			handlePods(w, r)
+		case "/version":
+			fmt.Fprint(w, `{"major":"1","minor":"35"}`)
 		default:
 			t.Errorf("unexpected request: %s", r.URL.Path)
 			http.NotFound(w, r)
 		}
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 	config := &rest.Config{Host: server.URL}
 	tc := enginecontext.EmptyContext(clock.RealClock{}).WithCluster("test", clusters.NewClusterFromConfig(config))
 	tc, err := enginecontext.WithCurrentCluster(tc, "test")
 	require.NoError(t, err)
+	return tc.WithTimeouts(v1alpha1.Timeouts{Exec: &metav1.Duration{Duration: 2 * time.Second}}), config
+}
+
+func TestPollingCancelsKubernetesRead(t *testing.T) {
+	canceled := make(chan struct{}, 1)
+	tc, config := pollingCluster(t, func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+			canceled <- struct{}{}
+		case <-time.After(2 * time.Second):
+			t.Error("Kubernetes read outlived the polling deadline")
+		}
+	})
 	timeout := v1alpha1.ActionTimeout{Timeout: &metav1.Duration{Duration: 500 * time.Millisecond}}
 	interval := &metav1.Duration{Duration: time.Millisecond}
 	tests := []struct {
@@ -104,6 +114,36 @@ func TestPollingPreservesUserBindings(t *testing.T) {
 		scriptOperation(v1alpha1.Script{Content: "true", ActionBindings: bindings, ActionCheck: check}),
 	} {
 		_, err := op.Execute(t.Context(), tc)
+		assert.NoError(t, err)
+	}
+}
+
+func TestPollingExportsClusterBindings(t *testing.T) {
+	tc, _ := pollingCluster(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"apiVersion":"v1","kind":"Pod","metadata":{"name":"example","namespace":"default"}}`)
+	})
+	check := v1alpha1.ActionCheck{
+		Check:        new(v1alpha1.NewCheck(map[string]any{"($error == null)": true})),
+		PollInterval: &metav1.Duration{Duration: 100 * time.Millisecond},
+	}
+	exports := v1alpha1.ActionOutputs{Outputs: []v1alpha1.Output{
+		{Binding: v1alpha1.Binding{Name: "savedClient", Value: v1alpha1.NewProjection("($client)")}},
+		{Binding: v1alpha1.Binding{Name: "savedConfig", Value: v1alpha1.NewProjection("($config)")}},
+	}}
+	for _, op := range []Operation{
+		commandOperation(v1alpha1.Command{Entrypoint: "true", ActionCheck: check, ActionOutputs: exports}),
+		scriptOperation(v1alpha1.Script{Content: "true", ActionCheck: check, ActionOutputs: exports}),
+	} {
+		out, err := op.Execute(t.Context(), tc)
+		require.NoError(t, err)
+		next := tc.WithBinding("savedClient", out["savedClient"]).WithBinding("savedConfig", out["savedConfig"])
+		_, err = commandOperation(v1alpha1.Command{
+			Entrypoint: "true",
+			ActionCheck: v1alpha1.ActionCheck{Check: new(v1alpha1.NewCheck(map[string]any{
+				"(x_k8s_exists($savedClient, 'v1', 'Pod', 'default', 'example'))": true,
+				"(x_k8s_server_version($savedConfig) != null)":                    true,
+			}))},
+		}).Execute(t.Context(), next)
 		assert.NoError(t, err)
 	}
 }

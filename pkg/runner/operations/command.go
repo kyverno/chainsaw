@@ -3,6 +3,7 @@ package operations
 import (
 	"context"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
 	"github.com/kyverno/chainsaw/pkg/client/simple"
@@ -54,11 +55,18 @@ func executeCommand(ctx context.Context, tc enginecontext.TestContext, config *r
 	defer cancel()
 	if polling && config != nil {
 		// Kubernetes expression functions and API discovery can issue requests
-		// without the operation context. Scope their transport to this poll.
+		// without the operation context. Release it when the poll ends so later
+		// steps can reuse a client or config exported through outputs.
+		var active atomic.Pointer[context.Context]
+		active.Store(&ctx)
+		defer active.Store(nil)
 		config = rest.CopyConfig(config)
 		config.Wrap(func(next http.RoundTripper) http.RoundTripper {
 			return roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				return next.RoundTrip(req.WithContext(ctx))
+				if poll := active.Load(); poll != nil {
+					req = req.WithContext(*poll)
+				}
+				return next.RoundTrip(req)
 			})
 		})
 		if tc.IsClusterBinding("client") {
