@@ -73,7 +73,7 @@ jobs:
           make e2e-tests
       - name: Save Go cache
         if: github.event_name == 'push' && steps.setup-go.outputs.cache-hit != 'true'
-        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.setup-go.outputs.cache-paths }}
           key: ${{ steps.setup-go.outputs.cache-key }}
@@ -129,7 +129,7 @@ jobs:
           make e2e-tests-ko
       - name: Save Go cache
         if: github.event_name == 'push' && steps.setup-go.outputs.cache-hit != 'true'
-        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.setup-go.outputs.cache-paths }}
           key: ${{ steps.setup-go.outputs.cache-key }}
@@ -197,7 +197,7 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Sync issue
         if: steps.newer.outputs.url == ''
-        uses: kyverno/kyverno/.github/actions/workflow/failure-issue@21ec6df816e043bade0fc03aeacddd7b982eb427 # main
+        uses: kyverno/kyverno/.github/actions/workflow/failure-issue@58ee1d3aa677f14b21bca0422aa3e87f4394d2ed # main
         with:
           conclusion: ${{ contains(needs.*.result, 'failure') && 'failure' || 'success' }}
           needs: ${{ toJSON(needs) }}
