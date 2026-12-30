@@ -417,6 +417,27 @@ func Test_runner_run(t *testing.T) {
 	}
 }
 
+func Test_runner_setupTestContext(t *testing.T) {
+	r := &runner{clock: clock.RealClock{}}
+	test := discovery.Test{
+		Test: &model.Test{
+			ObjectMeta: metav1.ObjectMeta{Name: "my-test"},
+		},
+	}
+	tc, err := r.setupTestContext(context.TODO(), 1, 2, "my-scenario", enginecontext.EmptyContext(clock.RealClock{}), test)
+	assert.NoError(t, err)
+	binding, err := tc.Bindings().Get("$scenario")
+	assert.NoError(t, err)
+	value, err := binding.Value()
+	assert.NoError(t, err)
+	assert.Equal(t, ScenarioInfo{Id: 2, Name: "my-scenario"}, value)
+	binding, err = tc.Bindings().Get("$test")
+	assert.NoError(t, err)
+	value, err = binding.Value()
+	assert.NoError(t, err)
+	assert.Equal(t, 2, value.(TestInfo).ScenarioId)
+}
+
 func Test_runner_onFail(t *testing.T) {
 	{
 		r := &runner{
