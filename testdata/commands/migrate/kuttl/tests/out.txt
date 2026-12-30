@@ -63,6 +63,8 @@ spec:
         - hello world
         entrypoint: echo
         skipLogOutput: true
+    - apply:
+        file: configmap.yaml
     - script:
         content: echo hello
 

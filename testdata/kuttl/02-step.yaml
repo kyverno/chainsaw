@@ -18,3 +18,5 @@ commands:
   skipLogOutput: true
 - command: echo "hello world"
   skipLogOutput: true
+apply:
+- configmap.yaml
