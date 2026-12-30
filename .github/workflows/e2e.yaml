@@ -197,7 +197,7 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Sync issue
         if: steps.newer.outputs.url == ''
-        uses: kyverno/kyverno/.github/actions/workflow/failure-issue@58ee1d3aa677f14b21bca0422aa3e87f4394d2ed # main
+        uses: kyverno/kyverno/.github/actions/workflow/failure-issue@06e622f54d00be4bc1e8f0cb3816a7df074ce5bb # main
         with:
           conclusion: ${{ contains(needs.*.result, 'failure') && 'failure' || 'success' }}
           needs: ${{ toJSON(needs) }}
