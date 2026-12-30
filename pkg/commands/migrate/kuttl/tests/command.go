@@ -372,6 +372,24 @@ func testStep(to *v1alpha1.TestStepSpec, in unstructured.Unstructured) error {
 		return err
 	}
 	var operations []v1alpha1.Operation
+	// kuttl deletes objects at the beginning of the step, before commands and apply.
+	for _, operation := range from.Delete {
+		operations = append(operations, v1alpha1.Operation{
+			Delete: &v1alpha1.Delete{
+				Ref: &v1alpha1.ObjectReference{
+					ObjectType: v1alpha1.ObjectType{
+						APIVersion: v1alpha1.Expression(operation.APIVersion),
+						Kind:       v1alpha1.Expression(operation.Kind),
+					},
+					ObjectName: v1alpha1.ObjectName{
+						Namespace: v1alpha1.Expression(operation.Namespace),
+						Name:      v1alpha1.Expression(operation.Name),
+					},
+					Labels: operation.Labels,
+				},
+			},
+		})
+	}
 	for _, operation := range from.Commands {
 		var timeout *metav1.Duration
 		if operation.Timeout != 0 {
@@ -443,23 +461,6 @@ func testStep(to *v1alpha1.TestStepSpec, in unstructured.Unstructured) error {
 					FileRef: v1alpha1.FileRef{
 						File: v1alpha1.Expression(operation),
 					},
-				},
-			},
-		})
-	}
-	for _, operation := range from.Delete {
-		operations = append(operations, v1alpha1.Operation{
-			Delete: &v1alpha1.Delete{
-				Ref: &v1alpha1.ObjectReference{
-					ObjectType: v1alpha1.ObjectType{
-						APIVersion: v1alpha1.Expression(operation.APIVersion),
-						Kind:       v1alpha1.Expression(operation.Kind),
-					},
-					ObjectName: v1alpha1.ObjectName{
-						Namespace: v1alpha1.Expression(operation.Namespace),
-						Name:      v1alpha1.Expression(operation.Name),
-					},
-					Labels: operation.Labels,
 				},
 			},
 		})
