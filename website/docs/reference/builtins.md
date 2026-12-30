@@ -22,6 +22,17 @@ Chainsaw provides built-in bindings listed below.
 !!! note
     - `$test.id` starts at 1 for the first test
 
+## In scenarios
+
+| Name | Purpose | Type |
+|---|---|---|
+| `$scenario.id` | Current scenario id | `int` |
+| `$scenario.name` | Current scenario name | `string` |
+
+!!! note
+    - `$scenario.id` starts at 1 for the first scenario, and is 0 when the test has no scenarios
+    - `$scenario.name` is the scenario `name`, or `scenario #<id>` when it is not set, and is empty when the test has no scenarios
+
 ## In steps
 
 | Name | Purpose | Type |

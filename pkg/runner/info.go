@@ -10,6 +10,11 @@ type TestInfo struct {
 	Metadata   metav1.ObjectMeta
 }
 
+type ScenarioInfo struct {
+	Id   int
+	Name string
+}
+
 type StepInfo struct {
 	Id int
 }
