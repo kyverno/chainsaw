@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
@@ -115,7 +116,14 @@ func LoadTest(fileName string, path string, remarshal bool) ([]Test, error) {
 			Name: strings.ToLower(strings.ReplaceAll(filepath.Base(path), "_", "-")),
 		},
 	}
-	for _, key := range slices.Sorted(maps.Keys(steps)) {
+	for _, key := range slices.SortedFunc(maps.Keys(steps), func(a, b string) int {
+			ai, _ := strconv.Atoi(a)
+			bi, _ := strconv.Atoi(b)
+			if ai != bi {
+				return ai - bi
+			}
+			return strings.Compare(a, b)
+		}) {
 		step := v1alpha1.TestStep{
 			Name: fmt.Sprintf("step-%s", key),
 		}
