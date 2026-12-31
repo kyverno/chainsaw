@@ -81,7 +81,7 @@ func processFolder(stdout io.Writer, stderr io.Writer, folder string, save, clea
 			},
 		}
 		test.SetName(strings.ToLower(strings.ReplaceAll(filepath.Base(folder), "_", "-")))
-		for _, key := range slices.Sorted(maps.Keys(steps)) {
+		for _, key := range slices.SortedFunc(maps.Keys(steps), discovery.CompareStepKeys) {
 			step := v1alpha1.TestStep{
 				Name: fmt.Sprintf("step-%s", key),
 			}
