@@ -65,10 +65,10 @@ func lintSchema(input []byte, kind string, format string, writer io.Writer) erro
 		return err
 	}
 	apiVersion, ok := unstructured["apiVersion"].(string)
-		if !ok || apiVersion == "" {
-			return fmt.Errorf("apiVersion must be a non-empty string")
-		}
-		gv, err := schema.ParseGroupVersion(apiVersion)
+	if !ok || apiVersion == "" {
+		return fmt.Errorf("apiVersion must be a non-empty string")
+	}
+	gv, err := schema.ParseGroupVersion(apiVersion)
 	if err != nil {
 		return err
 	}
