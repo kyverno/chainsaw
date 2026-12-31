@@ -32,8 +32,6 @@ func Parse(ctx context.Context, mutation any) Mutation {
 	}
 }
 
-// mapNode is used to represent a map of mutations. Keys are not necessarily
-// strings (for example when decoded from YAML) and are converted later.
 type mapNode map[any]Mutation
 
 func (m mapNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
@@ -77,19 +75,25 @@ func mapIndex(value any, k any) reflect.Value {
 	return valueOf.MapIndex(key)
 }
 
-// sliceNode is used to represent a slice of mutations. When a slice is
-// mutated, the result is a slice with the same length as the mutation,
-// where each element is the result of mutating the corresponding element.
 type sliceNode []Mutation
 
 func (s sliceNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
-	out := make([]any, 0, len(s))
-	for i, v := range s {
-		var existing any
-		if valueOf := reflect.ValueOf(value); valueOf.Kind() == reflect.Slice && i < valueOf.Len() {
-			existing = valueOf.Index(i).Interface()
+	var descendants []any
+	if value != nil {
+		valueOf := reflect.ValueOf(value)
+		if valueOf.Kind() == reflect.Slice {
+			for i := 0; i < valueOf.Len(); i++ {
+				descendants = append(descendants, valueOf.Index(i).Interface())
+			}
 		}
-		mutated, err := v.mutate(ctx, compilers, path.Index(i), existing, bindings)
+	}
+	var out []any
+	for i, node := range s {
+		var existing any
+		if i < len(descendants) {
+			existing = descendants[i]
+		}
+		mutated, err := node.mutate(ctx, compilers, path.Index(i), existing, bindings)
 		if err != nil {
 			return nil, err
 		}
@@ -98,13 +102,17 @@ func (s sliceNode) mutate(ctx context.Context, compilers compilers.Compilers, pa
 	return out, nil
 }
 
-// scalarNode is used to represent a scalar mutation. When a scalar is
-// mutated, the result is the scalar itself, after evaluating any
-// expression it contains.
 type scalarNode struct {
-	value any
+	rhs any
 }
 
-func (s scalarNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, _ any, bindings apis.Bindings) (any, error) {
-	return Evaluate(ctx, compilers, path, s.value, bindings)
+func (s scalarNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
+	if s.rhs == nil {
+		return value, nil
+	}
+	evaluated, err := evaluate(ctx, compilers, path, s.rhs, value, bindings)
+	if err != nil {
+		return nil, err
+	}
+	return evaluated, nil
 }
