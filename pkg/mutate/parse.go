@@ -28,81 +28,83 @@ func Parse(ctx context.Context, mutation any) Mutation {
 		}
 		return node
 	default:
-		return &scalarNode{rhs: mutation}
+		return scalarNode{mutation}
 	}
 }
 
-// mapNode is the mutation type represented by a map.
-// it is responsible for projecting the analysed resource and passing the result to the descendant
+// mapNode is used to represent a map of mutations. Keys are not necessarily
+// strings (for example when decoded from YAML) and are converted later.
 type mapNode map[any]Mutation
 
-func (n mapNode) mutate(ctx context.Context, c compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
+func (m mapNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
 	out := map[any]any{}
-	for k, v := range n {
-		var projection any
+	for k, v := range m {
+		var existing any
 		if value != nil {
 			mapValue := mapIndex(value, k)
 			if mapValue.IsValid() {
-				projection = mapValue.Interface()
+				existing = mapValue.Interface()
 			}
 		}
-		inner, err := v.mutate(ctx, c, path.Child(fmt.Sprint(k)), projection, bindings)
+		mutated, err := v.mutate(ctx, compilers, path.Key(fmt.Sprint(k)), existing, bindings)
 		if err != nil {
 			return nil, err
 		}
-		out[k] = inner
+		out[k] = mutated
 	}
 	return out, nil
 }
 
-// sliceNode is the mutation type represented by a slice.
-// it first compares the length of the analysed resource with the length of the descendants.
-// if lengths match all descendants are evaluated with their corresponding items.
-// mapIndex looks k up in value, which is expected to be a map. When the // existing map has string keys and k is not a string, the stringified key // is used, matching the key conversion applied to the mutation result, so // a non-string template key does not panic in MapIndex. func mapIndex(value any, k any) reflect.Value { 	valueOf := reflect.ValueOf(value) 	if valueOf.Kind() != reflect.Map || k == nil { 		return reflect.Value{} 	} 	key := reflect.ValueOf(k) 	if valueOf.Type().Key().Kind() == reflect.String { 		if key.Kind() != reflect.String { 			key = reflect.ValueOf(fmt.Sprint(k)) 		} 		key = key.Convert(valueOf.Type().Key()) 	} 	if !key.Type().AssignableTo(valueOf.Type().Key()) { 		return reflect.Value{} 	} 	return valueOf.MapIndex(key) }  type sliceNode []Mutation
-
-func (n sliceNode) mutate(ctx context.Context, c compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
-	if value != nil && reflectutils.GetKind(value) != reflect.Slice && reflectutils.GetKind(value) != reflect.Array {
-		return nil, field.TypeInvalid(path, value, "expected a slice or array")
-	} else {
-		var out []any
-		for i := range n {
-			var projection any
-			if value != nil {
-				valueOf := reflect.ValueOf(value)
-				if i < valueOf.Len() {
-					projection = valueOf.Index(i).Interface()
-				}
-			}
-			inner, err := n[i].mutate(ctx, c, path.Index(i), projection, bindings)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, inner)
-		}
-		return out, nil
+// mapIndex looks k up in value, which is expected to be a map. When the
+// existing map has string keys and k is not a string, the stringified key
+// is used, matching the key conversion applied to the mutation result, so
+// a non-string template key does not panic in MapIndex.
+func mapIndex(value any, k any) reflect.Value {
+	valueOf := reflect.ValueOf(value)
+	if valueOf.Kind() != reflect.Map || k == nil {
+		return reflect.Value{}
 	}
+	key := reflect.ValueOf(k)
+	if valueOf.Type().Key().Kind() == reflect.String {
+		if key.Kind() != reflect.String {
+			key = reflect.ValueOf(fmt.Sprint(k))
+		}
+		key = key.Convert(valueOf.Type().Key())
+	}
+	if !key.Type().AssignableTo(valueOf.Type().Key()) {
+		return reflect.Value{}
+	}
+	return valueOf.MapIndex(key)
 }
 
-// scalarNode is a terminal type of mutation.
-// it receives a value and compares it with an expected value.
-// the expected value can be the result of an expression.
+// sliceNode is used to represent a slice of mutations. When a slice is
+// mutated, the result is a slice with the same length as the mutation,
+// where each element is the result of mutating the corresponding element.
+type sliceNode []Mutation
+
+func (s sliceNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
+	out := make([]any, 0, len(s))
+	for i, v := range s {
+		var existing any
+		if valueOf := reflect.ValueOf(value); valueOf.Kind() == reflect.Slice && i < valueOf.Len() {
+			existing = valueOf.Index(i).Interface()
+		}
+		mutated, err := v.mutate(ctx, compilers, path.Index(i), existing, bindings)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, mutated)
+	}
+	return out, nil
+}
+
+// scalarNode is used to represent a scalar mutation. When a scalar is
+// mutated, the result is the scalar itself, after evaluating any
+// expression it contains.
 type scalarNode struct {
-	rhs any
+	value any
 }
 
-func (n *scalarNode) mutate(ctx context.Context, c compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
-	rhs := n.rhs
-	expression := parseExpression(ctx, rhs)
-	// we only project if the expression uses the engine syntax
-	// this is to avoid the case where the value is a map and the RHS is a string
-	if expression != nil {
-		if compiler := c.Compiler(expression.Engine); compiler != nil {
-			projected, err := compilers.Execute(expression.Statement, value, bindings, compiler)
-			if err != nil {
-				return nil, field.InternalError(path, err)
-			}
-			rhs = projected
-		}
-	}
-	return rhs, nil
+func (s scalarNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, _ any, bindings apis.Bindings) (any, error) {
+	return Evaluate(ctx, compilers, path, s.value, bindings)
 }
