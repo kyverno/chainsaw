@@ -16,7 +16,6 @@ func Test_convertMap(t *testing.T) {
 	}, {
 		name: "int",
 		in:   42,
-		out:  nil,
 	}, {
 		name: "ok",
 		in: map[any]any{
@@ -25,22 +24,42 @@ func Test_convertMap(t *testing.T) {
 		out: map[string]any{
 			"foo": "bar",
 		},
+	}}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := convertMap(tt.in)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.out, got)
+		})
+	}
+}
+
+func Test_convertSlice(t *testing.T) {
+	tests := []struct {
+		name string
+		in   any
+		out  []any
+	}{{
+		name: "nil",
 	}, {
-		name: "nested",
-		in: map[any]any{
-			"foo": map[any]any{
-				"bar": "baz",
+		name: "int",
+		in:   42,
+	}, {
+		name: "ok",
+		in: []any{
+			map[any]any{
+				"foo": "bar",
 			},
 		},
-		out: map[string]any{
-			"foo": map[string]any{
-				"bar": "baz",
+		out: []any{
+			map[string]any{
+				"foo": "bar",
 			},
 		},
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := convertMap(tt.in)
+			got, err := convertSlice(tt.in)
 			assert.NoError(t, err)
 			assert.Equal(t, tt.out, got)
 		})
@@ -59,14 +78,6 @@ func Test_convert(t *testing.T) {
 		in:   42,
 		out:  42,
 	}, {
-		name: "map",
-		in: map[any]any{
-			"foo": "bar",
-		},
-		out: map[string]any{
-			"foo": "bar",
-		},
-	}, {
 		name: "slice",
 		in: []any{
 			map[any]any{
@@ -77,6 +88,14 @@ func Test_convert(t *testing.T) {
 			map[string]any{
 				"foo": "bar",
 			},
+		},
+	}, {
+		name: "ok",
+		in: map[any]any{
+			"foo": "bar",
+		},
+		out: map[string]any{
+			"foo": "bar",
 		},
 	}}
 	for _, tt := range tests {
