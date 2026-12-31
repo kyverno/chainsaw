@@ -66,3 +66,34 @@ func Test_Execute(t *testing.T) {
 		})
 	}
 }
+
+
+func Test_Execute_Save(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "chainsaw-test.yaml")
+	run := func(force bool) error {
+		cmd := root.Command()
+		cmd.AddCommand(Command())
+		args := []string{"test", "--save", dir}
+		if force {
+			args = append(args, "--force")
+		}
+		cmd.SetArgs(args)
+		cmd.SetOut(bytes.NewBufferString(""))
+		cmd.SetErr(bytes.NewBufferString(""))
+		return cmd.Execute()
+	}
+	assert.NoError(t, run(false))
+	created, err := os.ReadFile(path)
+	assert.NoError(t, err)
+	assert.NotEmpty(t, created)
+	assert.NoError(t, os.WriteFile(path, []byte("existing\n"), 0o600))
+	assert.Error(t, run(false))
+	content, err := os.ReadFile(path)
+	assert.NoError(t, err)
+	assert.Equal(t, "existing\n", string(content))
+	assert.NoError(t, run(true))
+	content, err = os.ReadFile(path)
+	assert.NoError(t, err)
+	assert.Equal(t, string(created), string(content))
+}
