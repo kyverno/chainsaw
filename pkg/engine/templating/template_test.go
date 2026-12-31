@@ -27,45 +27,24 @@ func TestTemplateAndMerge(t *testing.T) {
 		in:   in,
 		out:  in,
 	}, {
-		name: "foo",
+		name:      "empty",
+		in:        in,
+		templates: []v1alpha1.Projection{},
+		out:       in,
+	}, {
+		name: "merge",
 		in:   in,
+		templates: []v1alpha1.Projection{
+			v1alpha1.NewProjection(
+				map[string]any{
+					"foo": "baz",
+				},
+			),
+		},
 		out: unstructured.Unstructured{
 			Object: map[string]any{
 				"foo": "baz",
 			},
-		},
-		templates: []v1alpha1.Projection{
-			v1alpha1.NewProjection(map[string]any{
-				"foo": "baz",
-			}),
-		},
-	}, {
-		name: "bar",
-		in:   in,
-		out: unstructured.Unstructured{
-			Object: map[string]any{
-				"foo": "bar",
-				"bar": "baz",
-			},
-		},
-		templates: []v1alpha1.Projection{
-			v1alpha1.NewProjection(map[string]any{
-				"bar": "baz",
-			}),
-		},
-	}, {
-		name: "bindings",
-		in:   in,
-		out: unstructured.Unstructured{
-			Object: map[string]any{
-				"foo": "bar",
-				"bar": "baz",
-			},
-		},
-		templates: []v1alpha1.Projection{
-			v1alpha1.NewProjection(map[string]any{
-				"bar": "($value)",
-			}),
 		},
 	}, {
 		name: "non-string key into existing map",
@@ -76,6 +55,15 @@ func TestTemplateAndMerge(t *testing.T) {
 				},
 			},
 		},
+		templates: []v1alpha1.Projection{
+			v1alpha1.NewProjection(
+				map[any]any{
+					"data": map[any]any{
+						1: "one",
+					},
+				},
+			),
+		},
 		out: unstructured.Unstructured{
 			Object: map[string]any{
 				"data": map[string]any{
@@ -83,13 +71,6 @@ func TestTemplateAndMerge(t *testing.T) {
 					"1": "one",
 				},
 			},
-		},
-		templates: []v1alpha1.Projection{
-			v1alpha1.NewProjection(map[any]any{
-				"data": map[any]any{
-					1: "one",
-				},
-			}),
 		},
 	}, {
 		name: "key collision",
@@ -101,19 +82,20 @@ func TestTemplateAndMerge(t *testing.T) {
 			},
 		},
 		templates: []v1alpha1.Projection{
-			v1alpha1.NewProjection(map[any]any{
-				"data": map[any]any{
-					1:   "one",
-					"1": "string",
+			v1alpha1.NewProjection(
+				map[any]any{
+					"data": map[any]any{
+						1:   "one",
+						"1": "string",
+					},
 				},
-			}),
+			),
 		},
 		wantErr: true,
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			bindings := apis.NewBindings().Register("value", "baz")
-			got, err := TemplateAndMerge(context.TODO(), nil, tt.in, bindings, tt.templates...)
+			got, err := TemplateAndMerge(context.TODO(), apis.DefaultCompilers, tt.in, nil, tt.templates...)
 			if tt.wantErr {
 				assert.Error(t, err)
 			} else {
