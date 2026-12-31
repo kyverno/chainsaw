@@ -78,20 +78,17 @@ func mapIndex(value any, k any) reflect.Value {
 type sliceNode []Mutation
 
 func (s sliceNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
-	var descendants []any
-	if value != nil {
-		valueOf := reflect.ValueOf(value)
-		if valueOf.Kind() == reflect.Slice {
-			for i := 0; i < valueOf.Len(); i++ {
-				descendants = append(descendants, valueOf.Index(i).Interface())
-			}
-		}
+	if reflectutils.GetKind(value) != reflect.Slice {
+		value = nil
 	}
-	var out []any
+	out := []any{}
 	for i, node := range s {
 		var existing any
-		if i < len(descendants) {
-			existing = descendants[i]
+		if value != nil {
+			valueOf := reflect.ValueOf(value)
+			if i < valueOf.Len() {
+				existing = valueOf.Index(i).Interface()
+			}
 		}
 		mutated, err := node.mutate(ctx, compilers, path.Index(i), existing, bindings)
 		if err != nil {
@@ -110,9 +107,5 @@ func (s scalarNode) mutate(ctx context.Context, compilers compilers.Compilers, p
 	if s.rhs == nil {
 		return value, nil
 	}
-	evaluated, err := evaluate(ctx, compilers, path, s.rhs, value, bindings)
-	if err != nil {
-		return nil, err
-	}
-	return evaluated, nil
+	return evaluate(ctx, compilers, path, s.rhs, bindings)
 }
