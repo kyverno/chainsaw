@@ -72,6 +72,36 @@ func TestExpand(t *testing.T) {
 		env:  map[string]string{},
 		in:   []string{"echo", "${}", "${UNSET_VAR"},
 		want: []string{"echo", "${}", "${UNSET_VAR"},
+	}, {
+		name: "braced dollar escape",
+		env:  map[string]string{"$": "ignored"},
+		in:   []string{"echo", "${$}"},
+		want: []string{"echo", "$"},
+	}, {
+		name: "braced question special variable",
+		env:  map[string]string{},
+		in:   []string{"echo", "${?}"},
+		want: []string{"echo", "$?"},
+	}, {
+		name: "braced zero special variable",
+		env:  map[string]string{},
+		in:   []string{"echo", "${0}"},
+		want: []string{"echo", "$0"},
+	}, {
+		name: "braced nested unknown",
+		env:  map[string]string{"NAMESPACE": "foo"},
+		in:   []string{"echo", "${UNSET:-${OTHER}-${NAMESPACE}}"},
+		want: []string{"echo", "${UNSET:-${OTHER}-${NAMESPACE}}"},
+	}, {
+		name: "braced nested unknown with dollar escape",
+		env:  map[string]string{"NAMESPACE": "foo"},
+		in:   []string{"echo", "${UNSET:-${OTHER}-$$}"},
+		want: []string{"echo", "${UNSET:-${OTHER}-$$}"},
+	}, {
+		name: "braced nested unbalanced",
+		env:  map[string]string{"NAMESPACE": "foo"},
+		in:   []string{"echo", "${UNSET:-${NAMESPACE}"},
+		want: []string{"echo", "${UNSET:-${NAMESPACE}"},
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
