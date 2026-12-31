@@ -13,7 +13,8 @@ import (
 
 func Parse(ctx context.Context, mutation any) Mutation {
 	switch reflectutils.GetKind(mutation) {
-	case reflect.Slice:
+	case reflect.Slice, reflect.Array:
+		// a projection, slice of expressions
 		node := sliceNode{}
 		valueOf := reflect.ValueOf(mutation)
 		for i := 0; i < valueOf.Len(); i++ {
@@ -21,6 +22,7 @@ func Parse(ctx context.Context, mutation any) Mutation {
 		}
 		return node
 	case reflect.Map:
+		// a projection, map of expressions
 		node := mapNode{}
 		iter := reflect.ValueOf(mutation).MapRange()
 		for iter.Next() {
@@ -28,23 +30,23 @@ func Parse(ctx context.Context, mutation any) Mutation {
 		}
 		return node
 	default:
-		return scalarNode{mutation}
+		return &scalarNode{mutation}
 	}
 }
 
 type mapNode map[any]Mutation
 
-func (m mapNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
+func (n mapNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
 	out := map[any]any{}
-	for k, v := range m {
-		var existing any
+	for k, v := range n {
+		var inner any
 		if value != nil {
 			mapValue := mapIndex(value, k)
 			if mapValue.IsValid() {
-				existing = mapValue.Interface()
+				inner = mapValue.Interface()
 			}
 		}
-		mutated, err := v.mutate(ctx, compilers, path.Key(fmt.Sprint(k)), existing, bindings)
+		mutated, err := v.mutate(ctx, compilers, path.Child(fmt.Sprint(k)), inner, bindings)
 		if err != nil {
 			return nil, err
 		}
@@ -77,20 +79,19 @@ func mapIndex(value any, k any) reflect.Value {
 
 type sliceNode []Mutation
 
-func (s sliceNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
-	if reflectutils.GetKind(value) != reflect.Slice {
-		value = nil
+func (n sliceNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
+	kind := reflectutils.GetKind(value)
+	if kind != reflect.Slice && kind != reflect.Array {
+		return nil, field.TypeInvalid(path, value, "expected slice or array")
 	}
+	valueOf := reflect.ValueOf(value)
 	out := []any{}
-	for i, node := range s {
-		var existing any
-		if value != nil {
-			valueOf := reflect.ValueOf(value)
-			if i < valueOf.Len() {
-				existing = valueOf.Index(i).Interface()
-			}
+	for i, projection := range n {
+		var inner any
+		if i < valueOf.Len() {
+			inner = valueOf.Index(i).Interface()
 		}
-		mutated, err := node.mutate(ctx, compilers, path.Index(i), existing, bindings)
+		mutated, err := projection.mutate(ctx, compilers, path.Index(i), inner, bindings)
 		if err != nil {
 			return nil, err
 		}
@@ -103,9 +104,9 @@ type scalarNode struct {
 	rhs any
 }
 
-func (s scalarNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
-	if s.rhs == nil {
+func (n *scalarNode) mutate(ctx context.Context, c compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
+	if n.rhs == nil {
 		return value, nil
 	}
-	return evaluate(ctx, compilers, path, s.rhs, bindings)
+	return evaluate(ctx, c, path, n.rhs, value, bindings)
 }
