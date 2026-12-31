@@ -37,20 +37,37 @@ func expand(arg string, env map[string]string) string {
 			expanded.WriteByte('$')
 			i += 2
 		case arg[i+1] == '{':
-			end := strings.IndexByte(arg[i+2:], '}')
+			end := matchingBrace(arg, i)
 			if end < 0 {
 				// no closing brace, leave the rest unchanged
 				expanded.WriteString(arg[i:])
 				i = len(arg)
 				continue
 			}
-			end += i + 2
-			if value, found := lookup(env, arg[i+2:end]); found {
-				expanded.WriteString(value)
-			} else {
-				// preserve unknown braced references byte for byte,
-				// including shell syntax such as ${VAR:-default}
-				expanded.WriteString(arg[i : end+1])
+			key := arg[i+2 : end]
+			switch {
+			case key == "$":
+				// ${$} keeps the previous os.Expand escape behaviour,
+				// regardless of any value mapped for "$".
+				expanded.WriteByte('$')
+			case len(key) == 1 && isShellSpecialVar(key[0]):
+				// One-character special variables such as ${?} and ${0}
+				// keep the previous os.Expand semantics: expand a mapped
+				// value if present, otherwise drop the braces.
+				if value, found := lookup(env, key); found {
+					expanded.WriteString(value)
+				} else {
+					expanded.WriteByte('$')
+					expanded.WriteString(key)
+				}
+			default:
+				if value, found := lookup(env, key); found {
+					expanded.WriteString(value)
+				} else {
+					// preserve unknown braced references byte for byte,
+					// including shell syntax such as ${VAR:-default}
+					expanded.WriteString(arg[i : end+1])
+				}
 			}
 			i = end + 1
 		case isShellSpecialVar(arg[i+1]):
@@ -77,6 +94,32 @@ func expand(arg string, env map[string]string) string {
 		}
 	}
 	return expanded.String()
+}
+
+// matchingBrace returns the index of the brace matching the braced reference
+// starting at start (where arg[start:start+2] is "${"), or -1 if there is
+// none. Only nested "${" sequences increase the depth, so a nested reference
+// such as the one in ${UNSET:-${OTHER}-${NAMESPACE}} is part of the outer
+// reference and the whole of it can be preserved byte for byte; plain braces
+// do not affect the scan.
+func matchingBrace(arg string, start int) int {
+	depth := 1
+	for i := start + 2; i < len(arg); {
+		switch {
+		case arg[i] == '$' && i+1 < len(arg) && arg[i+1] == '{':
+			depth++
+			i += 2
+		case arg[i] == '}':
+			depth--
+			if depth == 0 {
+				return i
+			}
+			i++
+		default:
+			i++
+		}
+	}
+	return -1
 }
 
 func lookup(env map[string]string, key string) (string, bool) {
