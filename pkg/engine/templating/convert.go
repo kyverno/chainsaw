@@ -1,5 +1,7 @@
 package templating
 
+import "fmt"
+
 func convertSlice(in any) []any {
 	data, ok := in.([]any)
 	if !ok {
@@ -19,7 +21,7 @@ func convertMap(in any) map[string]any {
 	}
 	out := map[string]any{}
 	for k, v := range data {
-		out[k.(string)] = convert(v)
+		out[fmt.Sprint(k)] = convert(v)
 	}
 	return out
 }
