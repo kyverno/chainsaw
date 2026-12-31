@@ -33,10 +33,15 @@ func TestExpand(t *testing.T) {
 		in:   []string{"echo", "$$NAMESPACE"},
 		want: []string{"echo", "$NAMESPACE"},
 	}, {
+		name: "escape",
+		env:  map[string]string{"NAMESPACE": "foo"},
+		in:   []string{"echo", "DO $$ END", "$$$$", "$$literal"},
+		want: []string{"echo", "DO $ END", "$$", "$literal"},
+	}, {
 		name: "external",
 		env:  map[string]string{"NAMESPACE": "foo"},
-		in:   []string{"echo", "$NAMESPACE $PATH"},
-		want: []string{"echo", "foo $PATH"},
+		in:   []string{"echo", "$OUTSIDE"},
+		want: []string{"echo", "bar"},
 	}, {
 		name: "braced expand",
 		env:  map[string]string{"NAMESPACE": "foo"},
@@ -70,6 +75,7 @@ func TestExpand(t *testing.T) {
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("OUTSIDE", "bar")
 			got := Expand(tt.env, tt.in...)
 			assert.Equal(t, tt.want, got)
 		})
