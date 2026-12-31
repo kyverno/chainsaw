@@ -334,7 +334,7 @@ func TestLoadTest(t *testing.T) {
 	}
 }
 
-func Test_compareStepKeys(t *testing.T) {
+func Test_CompareStepKeys(t *testing.T) {
 	tests := []struct{ a, b string; want int }{
 		{a: "2", b: "10", want: -1},
 		{a: "10", b: "2", want: 1},
@@ -350,7 +350,7 @@ func Test_compareStepKeys(t *testing.T) {
 		{a: "123456789012345678901234567890", b: "123456789012345678901234567891", want: -1},
 	}
 	for _, tt := range tests {
-		assert.Equal(t, tt.want, compareStepKeys(tt.a, tt.b), "compareStepKeys(%q, %q)", tt.a, tt.b)
+		assert.Equal(t, tt.want, CompareStepKeys(tt.a, tt.b), "CompareStepKeys(%q, %q)", tt.a, tt.b)
 	}
 }
 
