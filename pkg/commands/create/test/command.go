@@ -15,6 +15,7 @@ import (
 
 func Command() *cobra.Command {
 	save := false
+	force := false
 	description := false
 	cmd := &cobra.Command{
 		Use:          "test",
@@ -46,6 +47,12 @@ func Command() *cobra.Command {
 				}
 				if save {
 					path := filepath.Join(path, "chainsaw-test.yaml")
+					if !force {
+						if _, err := os.Stat(path); err == nil {
+							return fmt.Errorf("file %s already exists, use --force to overwrite", path)
+						}
+					}
+					
 					fmt.Fprintf(out, "Saving file %s ...\n", path)
 					if err := os.WriteFile(path, data, 0o600); err != nil {
 						return err
@@ -58,7 +65,7 @@ func Command() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&save, "save", false, "If set, created test will be saved")
-	cmd.Flags().BoolVar(new(false), "force", false, "If set, existing test will be deleted if needed")
+	cmd.Flags().BoolVar(&force, "force", false, "If set, existing test will be deleted if needed")
 	cmd.Flags().BoolVar(&description, "description", true, "If set, adds description when applicable")
 	return cmd
 }
