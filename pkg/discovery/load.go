@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/kyverno/chainsaw/pkg/apis/v1alpha1"
@@ -15,6 +14,26 @@ import (
 	"github.com/kyverno/chainsaw/pkg/loaders/test"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+// compareStepKeys orders conventional step keys, which are digit strings,
+// by numeric value without converting them to an integer, so keys of any
+// length cannot overflow. After trimming leading zeros, a longer digit
+// string is the larger number; equal-length strings compare lexically.
+// Numerically equal keys fall back to lexical order for determinism.
+func compareStepKeys(a, b string) int {
+	an := strings.TrimLeft(a, "0")
+	bn := strings.TrimLeft(b, "0")
+	if len(an) != len(bn) {
+		if len(an) < len(bn) {
+			return -1
+		}
+		return 1
+	}
+	if c := strings.Compare(an, bn); c != 0 {
+		return c
+	}
+	return strings.Compare(a, b)
+}
 
 func tryLoadTestFile(file string, remarshal bool) ([]*v1alpha1.Test, error) {
 	if _, err := os.Stat(file); err != nil {
@@ -116,14 +135,7 @@ func LoadTest(fileName string, path string, remarshal bool) ([]Test, error) {
 			Name: strings.ToLower(strings.ReplaceAll(filepath.Base(path), "_", "-")),
 		},
 	}
-	for _, key := range slices.SortedFunc(maps.Keys(steps), func(a, b string) int {
-			ai, _ := strconv.Atoi(a)
-			bi, _ := strconv.Atoi(b)
-			if ai != bi {
-				return ai - bi
-			}
-			return strings.Compare(a, b)
-		}) {
+	for _, key := range slices.SortedFunc(maps.Keys(steps), compareStepKeys) {
 		step := v1alpha1.TestStep{
 			Name: fmt.Sprintf("step-%s", key),
 		}
