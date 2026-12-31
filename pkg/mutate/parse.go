@@ -41,7 +41,7 @@ func (n mapNode) mutate(ctx context.Context, c compilers.Compilers, path *field.
 	for k, v := range n {
 		var projection any
 		if value != nil {
-			mapValue := reflect.ValueOf(value).MapIndex(reflect.ValueOf(k))
+			mapValue := mapIndex(value, k)
 			if mapValue.IsValid() {
 				projection = mapValue.Interface()
 			}
@@ -58,7 +58,7 @@ func (n mapNode) mutate(ctx context.Context, c compilers.Compilers, path *field.
 // sliceNode is the mutation type represented by a slice.
 // it first compares the length of the analysed resource with the length of the descendants.
 // if lengths match all descendants are evaluated with their corresponding items.
-type sliceNode []Mutation
+// mapIndex looks k up in value, which is expected to be a map. When the // existing map has string keys and k is not a string, the stringified key // is used, matching the key conversion applied to the mutation result, so // a non-string template key does not panic in MapIndex. func mapIndex(value any, k any) reflect.Value { 	valueOf := reflect.ValueOf(value) 	if valueOf.Kind() != reflect.Map || k == nil { 		return reflect.Value{} 	} 	key := reflect.ValueOf(k) 	if valueOf.Type().Key().Kind() == reflect.String { 		if key.Kind() != reflect.String { 			key = reflect.ValueOf(fmt.Sprint(k)) 		} 		key = key.Convert(valueOf.Type().Key()) 	} 	if !key.Type().AssignableTo(valueOf.Type().Key()) { 		return reflect.Value{} 	} 	return valueOf.MapIndex(key) }  type sliceNode []Mutation
 
 func (n sliceNode) mutate(ctx context.Context, c compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
 	if value != nil && reflectutils.GetKind(value) != reflect.Slice && reflectutils.GetKind(value) != reflect.Array {
