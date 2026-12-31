@@ -225,3 +225,26 @@ func Test_Stdin(t *testing.T) {
 		})
 	}
 }
+
+func Test_lintSchema_apiVersion(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{name: "missing", input: "kind: Test\n"},
+		{name: "numeric", input: "apiVersion: 123\nkind: Test\n"},
+		{name: "empty", input: "apiVersion: ''\nkind: Test\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := lintSchema([]byte(tt.input), "test", ".yaml", bytes.NewBufferString(""))
+			assert.ErrorContains(t, err, "apiVersion must be a non-empty string")
+		})
+	}
+}
+
+func Test_getProcessor_yml(t *testing.T) {
+	processor, err := getProcessor(".yml", []byte("apiVersion: chainsaw.kyverno.io/v1alpha1\nkind: Test\n"))
+	assert.NoError(t, err)
+	assert.NotNil(t, processor)
+}
