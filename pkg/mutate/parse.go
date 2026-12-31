@@ -13,8 +13,7 @@ import (
 
 func Parse(ctx context.Context, mutation any) Mutation {
 	switch reflectutils.GetKind(mutation) {
-	case reflect.Slice, reflect.Array:
-		// a projection, slice of expressions
+	case reflect.Slice:
 		node := sliceNode{}
 		valueOf := reflect.ValueOf(mutation)
 		for i := 0; i < valueOf.Len(); i++ {
@@ -22,7 +21,6 @@ func Parse(ctx context.Context, mutation any) Mutation {
 		}
 		return node
 	case reflect.Map:
-		// a projection, map of expressions
 		node := mapNode{}
 		iter := reflect.ValueOf(mutation).MapRange()
 		for iter.Next() {
@@ -30,15 +28,17 @@ func Parse(ctx context.Context, mutation any) Mutation {
 		}
 		return node
 	default:
-		return &scalarNode{mutation}
+		return &scalarNode{rhs: mutation}
 	}
 }
 
+// mapNode is used to represent a map of mutations. Keys are not necessarily
+// strings (for example when decoded from YAML) and are converted later.
 type mapNode map[any]Mutation
 
-func (n mapNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
+func (n mapNode) mutate(ctx context.Context, c compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
 	out := map[any]any{}
-	for k, v := range n {
+	for k, projection := range n {
 		var inner any
 		if value != nil {
 			mapValue := mapIndex(value, k)
@@ -46,11 +46,11 @@ func (n mapNode) mutate(ctx context.Context, compilers compilers.Compilers, path
 				inner = mapValue.Interface()
 			}
 		}
-		mutated, err := v.mutate(ctx, compilers, path.Child(fmt.Sprint(k)), inner, bindings)
+		inner, err := projection.mutate(ctx, c, path.Child(fmt.Sprint(k)), inner, bindings)
 		if err != nil {
 			return nil, err
 		}
-		out[k] = mutated
+		out[k] = inner
 	}
 	return out, nil
 }
@@ -77,36 +77,53 @@ func mapIndex(value any, k any) reflect.Value {
 	return valueOf.MapIndex(key)
 }
 
+// sliceNode is used to represent a slice of mutations. When a slice is
+// mutated, the result is a slice with the same length as the mutation,
+// where each element is the result of mutating the corresponding element.
 type sliceNode []Mutation
 
-func (n sliceNode) mutate(ctx context.Context, compilers compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
-	kind := reflectutils.GetKind(value)
-	if kind != reflect.Slice && kind != reflect.Array {
-		return nil, field.TypeInvalid(path, value, "expected slice or array")
-	}
-	valueOf := reflect.ValueOf(value)
-	out := []any{}
-	for i, projection := range n {
-		var inner any
-		if i < valueOf.Len() {
-			inner = valueOf.Index(i).Interface()
+func (n sliceNode) mutate(ctx context.Context, c compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
+	if value != nil && reflectutils.GetKind(value) != reflect.Slice && reflectutils.GetKind(value) != reflect.Array {
+		return nil, field.TypeInvalid(path, value, "expected a slice or array")
+	} else {
+		var out []any
+		for i := range n {
+			var projection any
+			if value != nil {
+				valueOf := reflect.ValueOf(value)
+				if i < valueOf.Len() {
+					projection = valueOf.Index(i).Interface()
+				}
+			}
+			inner, err := n[i].mutate(ctx, c, path.Index(i), projection, bindings)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, inner)
 		}
-		mutated, err := projection.mutate(ctx, compilers, path.Index(i), inner, bindings)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, mutated)
+		return out, nil
 	}
-	return out, nil
 }
 
+// scalarNode is used to represent a scalar mutation. When a scalar is
+// mutated, the result is the scalar itself, after evaluating any
+// expression it contains.
 type scalarNode struct {
 	rhs any
 }
 
 func (n *scalarNode) mutate(ctx context.Context, c compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
-	if n.rhs == nil {
-		return value, nil
+	rhs := n.rhs
+	expression := parseExpression(rhs)
+	if expression != nil {
+		// evaluate the expression
+		if compiler := c.Compiler(expression.Compiler()); compiler != nil {
+			projected, err := compiler.Search(ctx, expression.Statement(), value, bindings)
+			if err != nil {
+				return nil, err
+			}
+			rhs = projected
+		}
 	}
-	return evaluate(ctx, c, path, n.rhs, value, bindings)
+	return rhs, nil
 }
