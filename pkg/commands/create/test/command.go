@@ -1,6 +1,7 @@
 package test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,36 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 )
+
+func saveTestFile(path string, data []byte, force bool) error {
+	flags := os.O_WRONLY | os.O_CREATE
+	if force {
+		flags |= os.O_TRUNC
+	} else {
+		flags |= os.O_EXCL
+	}
+	file, err := os.OpenFile(path, flags, 0o600)
+	if err != nil {
+		if !force && errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("file %s already exists, use --force to overwrite", path)
+		}
+		return err
+	}
+	if _, err := file.Write(data); err != nil {
+		_ = file.Close()
+		if !force {
+			_ = os.Remove(path)
+		}
+		return err
+	}
+	if err := file.Close(); err != nil {
+		if !force {
+			_ = os.Remove(path)
+		}
+		return err
+	}
+	return nil
+}
 
 func Command() *cobra.Command {
 	save := false
@@ -47,14 +78,9 @@ func Command() *cobra.Command {
 				}
 				if save {
 					path := filepath.Join(path, "chainsaw-test.yaml")
-					if !force {
-						if _, err := os.Stat(path); err == nil {
-							return fmt.Errorf("file %s already exists, use --force to overwrite", path)
-						}
-					}
 					
 					fmt.Fprintf(out, "Saving file %s ...\n", path)
-					if err := os.WriteFile(path, data, 0o600); err != nil {
+					if err := saveTestFile(path, data, force); err != nil {
 						return err
 					}
 				} else {
