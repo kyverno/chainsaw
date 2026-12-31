@@ -101,3 +101,10 @@ func Test_convert(t *testing.T) {
 		})
 	}
 }
+
+func Test_convertMap_nonStringKeys(t *testing.T) {
+	got := convertMap(map[any]any{1: "one", true: "yes"})
+	assert.Equal(t, map[string]any{"1": "one", "true": "yes"}, got)
+}
+
+
