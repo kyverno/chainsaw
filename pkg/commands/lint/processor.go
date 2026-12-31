@@ -30,7 +30,7 @@ func getProcessor(format string, input []byte) (FileFormatProcessor, error) {
 	switch format {
 	case ".json":
 		return JSONProcessor{}, nil
-	case ".yaml":
+	case ".yaml", ".yml":
 		return YAMLProcessor{}, nil
 	default:
 		return nil, fmt.Errorf("unsupported file format: %s", format)
