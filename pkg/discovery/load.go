@@ -15,12 +15,12 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// compareStepKeys orders conventional step keys, which are digit strings,
+// CompareStepKeys orders conventional step keys, which are digit strings,
 // by numeric value without converting them to an integer, so keys of any
 // length cannot overflow. After trimming leading zeros, a longer digit
 // string is the larger number; equal-length strings compare lexically.
 // Numerically equal keys fall back to lexical order for determinism.
-func compareStepKeys(a, b string) int {
+func CompareStepKeys(a, b string) int {
 	an := strings.TrimLeft(a, "0")
 	bn := strings.TrimLeft(b, "0")
 	if len(an) != len(bn) {
@@ -135,7 +135,7 @@ func LoadTest(fileName string, path string, remarshal bool) ([]Test, error) {
 			Name: strings.ToLower(strings.ReplaceAll(filepath.Base(path), "_", "-")),
 		},
 	}
-	for _, key := range slices.SortedFunc(maps.Keys(steps), compareStepKeys) {
+	for _, key := range slices.SortedFunc(maps.Keys(steps), CompareStepKeys) {
 		step := v1alpha1.TestStep{
 			Name: fmt.Sprintf("step-%s", key),
 		}
