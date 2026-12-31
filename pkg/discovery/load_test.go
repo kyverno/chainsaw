@@ -334,6 +334,44 @@ func TestLoadTest(t *testing.T) {
 	}
 }
 
+func Test_compareStepKeys(t *testing.T) {
+	tests := []struct{ a, b string; want int }{
+		{a: "2", b: "10", want: -1},
+		{a: "10", b: "2", want: 1},
+		{a: "2", b: "2", want: 0},
+		{a: "0002", b: "2", want: -1},
+		{a: "2", b: "0002", want: 1},
+		{a: "0", b: "00", want: -1},
+		{a: "00", b: "0", want: 1},
+		{a: "0", b: "1", want: -1},
+		{a: "999999999999999999999999999999", b: "1000000000000000000000000000000", want: -1},
+		{a: "1000000000000000000000000000000", b: "999999999999999999999999999999", want: 1},
+		{a: "000999999999999999999999999999999", b: "999999999999999999999999999999", want: -1},
+		{a: "123456789012345678901234567890", b: "123456789012345678901234567891", want: -1},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, compareStepKeys(tt.a, tt.b), "compareStepKeys(%q, %q)", tt.a, tt.b)
+	}
+}
+
+func TestLoadTest_conventionalStepOrdering(t *testing.T) {
+	dir := t.TempDir()
+	keys := []string{"10", "1000000000000000000000000000000", "2", "1", "999999999999999999999999999999", "0001"}
+	for _, key := range keys {
+		content := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm-" + key + "\n"
+		assert.NoError(t, os.WriteFile(filepath.Join(dir, key+"-configmap.yaml"), []byte(content), 0o600))
+	}
+	got, err := LoadTest("chainsaw-test.yaml", dir, false)
+	assert.NoError(t, err)
+	if assert.Len(t, got, 1) {
+		names := make([]string, 0, len(got[0].Test.Spec.Steps))
+		for _, step := range got[0].Test.Spec.Steps {
+			names = append(names, step.Name)
+		}
+		assert.Equal(t, []string{"step-0001", "step-1", "step-2", "step-10", "step-999999999999999999999999999999", "step-1000000000000000000000000000000"}, names)
+	}
+}
+
 func Test_tryLoadTest(t *testing.T) {
 	dir := t.TempDir()
 	fileName := "chainsaw-test.yaml"
