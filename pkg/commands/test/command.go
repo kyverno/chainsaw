@@ -73,6 +73,25 @@ type options struct {
 	quiet                       bool
 }
 
+func parseClusterArg(cluster string) (string, v1alpha1.Cluster, error) {
+	parts1 := strings.Split(cluster, "=")
+	if len(parts1) != 2 || parts1[0] == "" || parts1[1] == "" {
+		return "", v1alpha1.Cluster{}, fmt.Errorf("failed to decode cluster argument %s", cluster)
+	}
+	parts2 := strings.Split(parts1[1], ":")
+	switch len(parts2) {
+	case 1:
+		return parts1[0], v1alpha1.Cluster{Kubeconfig: parts2[0]}, nil
+	case 2:
+		if parts2[0] == "" || parts2[1] == "" {
+			return "", v1alpha1.Cluster{}, fmt.Errorf("failed to decode cluster argument %s", cluster)
+		}
+		return parts1[0], v1alpha1.Cluster{Kubeconfig: parts2[0], Context: parts2[1]}, nil
+	default:
+		return "", v1alpha1.Cluster{}, fmt.Errorf("failed to decode cluster argument %s", cluster)
+	}
+}
+
 func Command() *cobra.Command {
 	var options options
 	cmd := &cobra.Command{
@@ -220,24 +239,9 @@ func Command() *cobra.Command {
 			}
 			if flagutils.IsSet(flags, "cluster") {
 				for _, cluster := range options.clusters {
-					parts1 := strings.Split(cluster, "=")
-					if len(parts1) != 2 {
-						return fmt.Errorf("failed to decode cluster argument %s", cluster)
-					}
-					name := parts1[0]
-					parts2 := strings.Split(parts1[1], ":")
-					var c v1alpha1.Cluster
-					if len(parts2) == 1 {
-						c = v1alpha1.Cluster{
-							Kubeconfig: parts2[0],
-						}
-					} else if len(parts2) == 2 {
-						c = v1alpha1.Cluster{
-							Kubeconfig: parts2[0],
-							Context:    parts2[1],
-						}
-					} else {
-						return fmt.Errorf("failed to decode cluster argument %s", cluster)
+					name, c, err := parseClusterArg(cluster)
+					if err != nil {
+						return err
 					}
 					if configuration.Spec.Clusters == nil {
 						configuration.Spec.Clusters = map[string]v1alpha1.Cluster{}
