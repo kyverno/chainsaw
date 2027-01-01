@@ -13,6 +13,37 @@ import (
 	"helm.sh/helm/v4/pkg/strvals"
 )
 
+func TestParseClusterArg(t *testing.T) {
+	tests := []struct {
+		name string
+		arg string
+		wantName string
+		wantKubeconfig string
+		wantContext string
+		wantErr bool
+	}{
+		{name: "kubeconfig only", arg: "name=kc", wantName: "name", wantKubeconfig: "kc"},
+		{name: "kubeconfig and context", arg: "name=kc:ctx", wantName: "name", wantKubeconfig: "kc", wantContext: "ctx"},
+		{name: "empty name", arg: "=kc", wantErr: true},
+		{name: "empty kubeconfig", arg: "name=", wantErr: true},
+		{name: "empty kubeconfig with context", arg: "name=:ctx", wantErr: true},
+		{name: "empty context", arg: "name=kc:", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			name, cluster, err := parseClusterArg(tt.arg)
+			if tt.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, tt.wantName, name)
+			assert.Equal(t, tt.wantKubeconfig, cluster.Kubeconfig)
+			assert.Equal(t, tt.wantContext, cluster.Context)
+		})
+	}
+}
+
 func TestChainsawCommand(t *testing.T) {
 	path := "../../../.temp"
 	basePath := "../../../testdata/commands/test"
