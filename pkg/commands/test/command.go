@@ -489,7 +489,7 @@ func validateConfiguration(configuration v1alpha2.Configuration) error {
 	}
 	timeouts := []struct {
 		name  string
-		value metav1.Duration
+		value *metav1.Duration
 	}{
 		{name: "apply-timeout", value: configuration.Spec.Timeouts.Apply},
 		{name: "assert-timeout", value: configuration.Spec.Timeouts.Assert},
@@ -499,7 +499,7 @@ func validateConfiguration(configuration v1alpha2.Configuration) error {
 		{name: "exec-timeout", value: configuration.Spec.Timeouts.Exec},
 	}
 	for _, timeout := range timeouts {
-		if timeout.value.Duration < 0 {
+		if timeout.value != nil && timeout.value.Duration < 0 {
 			return fmt.Errorf("invalid %s %s, must not be negative", timeout.name, timeout.value.Duration)
 		}
 	}
