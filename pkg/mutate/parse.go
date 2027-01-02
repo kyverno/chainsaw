@@ -114,7 +114,7 @@ type scalarNode struct {
 
 func (n *scalarNode) mutate(ctx context.Context, c compilers.Compilers, path *field.Path, value any, bindings apis.Bindings) (any, error) {
 	rhs := n.rhs
-	expression := parseExpression(rhs)
+	expression := parseExpression(ctx, rhs)
 	if expression != nil {
 		// evaluate the expression
 		if compiler := c.Compiler(expression.Compiler()); compiler != nil {
