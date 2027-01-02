@@ -10,7 +10,7 @@ import (
 )
 
 func TestValidateConfiguration(t *testing.T) {
-	negative := metav1.Duration{Duration: -time.Second}
+	negative := &metav1.Duration{Duration: -time.Second}
 
 	tests := []struct {
 		name    string
