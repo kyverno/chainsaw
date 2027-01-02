@@ -117,8 +117,8 @@ func (n *scalarNode) mutate(ctx context.Context, c compilers.Compilers, path *fi
 	expression := parseExpression(ctx, rhs)
 	if expression != nil {
 		// evaluate the expression
-		if compiler := c.Compiler(expression.Compiler()); compiler != nil {
-			projected, err := compiler.Search(ctx, expression.Statement(), value, bindings)
+		if compiler := c.Compiler(expression.Engine); compiler != nil {
+			projected, err := compilers.Execute(expression.Statement, value, bindings, compiler)
 			if err != nil {
 				return nil, err
 			}
