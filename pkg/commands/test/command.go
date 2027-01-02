@@ -249,7 +249,10 @@ func Command() *cobra.Command {
 			if len(options.testDirs) == 0 {
 				options.testDirs = append(options.testDirs, ".")
 			}
-			// if pause on failure is set, force non concurrency
+			if err := validateConfiguration(configuration); err != nil {
+			return err
+		}
+		// if pause on failure is set, force non concurrency
 			if options.pauseOnFailure {
 				configuration.Spec.Execution.Parallel = new(1)
 			}
@@ -475,6 +478,32 @@ func Command() *cobra.Command {
 		panic(err)
 	}
 	return cmd
+}
+
+func validateConfiguration(configuration v1alpha2.Configuration) error {
+	if configuration.Spec.Execution.Parallel != nil && *configuration.Spec.Execution.Parallel < 1 {
+		return fmt.Errorf("invalid parallel %d, must be at least 1", *configuration.Spec.Execution.Parallel)
+	}
+	if configuration.Spec.Execution.RepeatCount != nil && *configuration.Spec.Execution.RepeatCount < 1 {
+		return fmt.Errorf("invalid repeat count %d, must be at least 1", *configuration.Spec.Execution.RepeatCount)
+	}
+	timeouts := []struct {
+		name  string
+		value *metav1.Duration
+	}{
+		{name: "apply-timeout", value: configuration.Spec.Timeouts.Apply},
+		{name: "assert-timeout", value: configuration.Spec.Timeouts.Assert},
+		{name: "cleanup-timeout", value: configuration.Spec.Timeouts.Cleanup},
+		{name: "delete-timeout", value: configuration.Spec.Timeouts.Delete},
+		{name: "error-timeout", value: configuration.Spec.Timeouts.Error},
+		{name: "exec-timeout", value: configuration.Spec.Timeouts.Exec},
+	}
+	for _, timeout := range timeouts {
+		if timeout.value != nil && timeout.value.Duration < 0 {
+			return fmt.Errorf("invalid %s %s, must not be negative", timeout.name, timeout.value.Duration)
+		}
+	}
+	return nil
 }
 
 func shardTests(tests []discovery.Test, index, count int) []discovery.Test {
