@@ -113,4 +113,8 @@ func TestValidateConfiguration(t *testing.T) {
 		})
 	}
 }
-func intPtr(value int) *int {  return &value}
+
+func intPtr(value int) *int {
+	return &value
+}
+
