@@ -249,7 +249,7 @@ func Command() *cobra.Command {
 			if len(options.testDirs) == 0 {
 				options.testDirs = append(options.testDirs, ".")
 			}
-			if err := validateConfiguration(configuration); err != nil {
+		if err := validateConfiguration(configuration); err != nil {
 			return err
 		}
 		// if pause on failure is set, force non concurrency
