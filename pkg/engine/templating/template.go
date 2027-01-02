@@ -21,7 +21,11 @@ func TemplateAndMerge(ctx context.Context, compilers compilers.Compilers, obj un
 		if err != nil {
 			return obj, err
 		}
-		patched := mapsutils.Merge(obj.UnstructuredContent(), convertMap(patch))
+		converted, err := convertMap(patch)
+		if err != nil {
+			return obj, err
+		}
+		patched := mapsutils.Merge(obj.UnstructuredContent(), converted)
 		obj.SetUnstructuredContent(patched)
 	}
 	return obj, nil
