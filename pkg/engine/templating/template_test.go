@@ -46,6 +46,52 @@ func TestTemplateAndMerge(t *testing.T) {
 				"foo": "baz",
 			},
 		},
+	}, {
+		name: "non-string key into existing map",
+		in: unstructured.Unstructured{
+			Object: map[string]any{
+				"data": map[string]any{
+					"a": "b",
+				},
+			},
+		},
+		templates: []v1alpha1.Projection{
+			v1alpha1.NewProjection(
+				map[any]any{
+					"data": map[any]any{
+						1: "one",
+					},
+				},
+			),
+		},
+		out: unstructured.Unstructured{
+			Object: map[string]any{
+				"data": map[string]any{
+					"a": "b",
+					"1": "one",
+				},
+			},
+		},
+	}, {
+		name: "key collision",
+		in: unstructured.Unstructured{
+			Object: map[string]any{
+				"data": map[string]any{
+					"a": "b",
+				},
+			},
+		},
+		templates: []v1alpha1.Projection{
+			v1alpha1.NewProjection(
+				map[any]any{
+					"data": map[any]any{
+						1:   "one",
+						"1": "string",
+					},
+				},
+			),
+		},
+		wantErr: true,
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
